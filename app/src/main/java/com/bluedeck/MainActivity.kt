@@ -26,6 +26,7 @@ import com.bluedeck.ui.screens.BiometricUnlockScreen
 import com.bluedeck.ui.screens.ControlsScreen
 import com.bluedeck.ui.screens.HomeV2Screen
 import com.bluedeck.ui.screens.ClimateV2Screen
+import com.bluedeck.ui.screens.RecentCommandsScreen
 import com.bluedeck.ui.screens.DigitalKeyScreen
 import com.bluedeck.ui.screens.DriverProfilesScreen
 import com.bluedeck.ui.screens.EVChargingScreen
@@ -260,7 +261,15 @@ class MainActivity : FragmentActivity() {
                                     onNavigateToSurroundView = { navController.navigate("surround_view") },
                                     onNavigateToDigitalKey = { navController.navigate("digital_key") },
                                     onNavigateToObd = { navController.navigate("obd_diagnostics") },
+                                    onNavigateToRecentCommands = { navController.navigate("recent_commands") },
                                     onNavigateToRemoteStart = { navController.navigate("remote_start") }
+                                )
+                            }
+
+                            composable("recent_commands") {
+                                RecentCommandsScreen(
+                                    vehicleViewModel = vehicleViewModel,
+                                    onNavigateBack = { navController.popBackStack() }
                                 )
                             }
 

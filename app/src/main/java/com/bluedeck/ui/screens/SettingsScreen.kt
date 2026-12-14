@@ -272,7 +272,7 @@ fun SettingsScreen(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 SwitchRow(
                     label = "Recent commands",
-                    hint = "Show the recent command log at the bottom of the dashboard",
+                    hint = "Show Recent commands in the More list on Home",
                     checked = showRecentCommands,
                     onChecked = { viewModel.setShowRecentCommands(it) }
                 )

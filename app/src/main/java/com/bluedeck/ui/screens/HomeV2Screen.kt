@@ -96,6 +96,7 @@ fun HomeV2Screen(
     onNavigateToSurroundView: () -> Unit,
     onNavigateToDigitalKey: () -> Unit,
     onNavigateToObd: () -> Unit,
+    onNavigateToRecentCommands: () -> Unit,
     onNavigateToRemoteStart: () -> Unit
 ) {
     val vehicles by vehicleViewModel.vehicles.collectAsStateWithLifecycle()
@@ -392,12 +393,11 @@ fun HomeV2Screen(
                         if (isEV) "Climate start settings" else "Remote start settings",
                         null, onNavigateToRemoteStart
                     )
-                }
-                if (showRecentCommands && commandHistory.isNotEmpty()) {
-                    item {
-                        RecentCommands(
-                            entries = commandHistory.take(5),
-                            onClear = { vehicleViewModel.clearCommandHistory() }
+                    if (showRecentCommands) {
+                        HomeRow(
+                            Icons.Filled.History, "Recent commands",
+                            commandHistory.firstOrNull()?.let { "${it.title} · ${formatCommandTime(it.timestampMillis)}" } ?: "No commands yet",
+                            onNavigateToRecentCommands
                         )
                     }
                 }
@@ -934,49 +934,6 @@ private fun PaintOption(label: String, color: Color?, selected: Boolean, onClick
         }
         Text(label, Modifier.weight(1f))
         if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected", modifier = Modifier.size(20.dp))
-    }
-}
-
-/** The last few commands sent from this app, newest first. Healthy results stay neutral; only failures are coloured. */
-@Composable
-private fun RecentCommands(entries: List<com.bluedeck.data.models.CommandHistoryEntry>, onClear: () -> Unit) {
-    Column(Modifier.padding(top = 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Recent commands",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = onClear) { Text("Clear") }
-        }
-        entries.forEach { entry ->
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 24.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(20.dp)
-            ) {
-                Icon(
-                    if (entry.successful) Icons.Filled.Check else Icons.Filled.ErrorOutline,
-                    contentDescription = if (entry.successful) "Succeeded" else "Failed",
-                    tint = if (entry.successful) MaterialTheme.colorScheme.onSurfaceVariant else ErrorRed,
-                    modifier = Modifier.size(24.dp)
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val detail = listOf(entry.vehicleName, entry.detail).filter { it.isNotBlank() }.joinToString(" · ")
-                    if (detail.isNotBlank()) {
-                        Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                Text(
-                    if (entry.timestampMillis <= 0L) "—" else java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(java.util.Date(entry.timestampMillis)),
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.outlineVariant)
-        }
     }
 }
 

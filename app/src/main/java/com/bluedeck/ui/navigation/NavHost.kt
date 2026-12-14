@@ -17,6 +17,7 @@ sealed class Screen(val route: String) {
     object Dashboard : Screen("dashboard")
     object Controls : Screen("controls")
     object Status : Screen("status")
+    object RecentCommands : Screen("recent_commands")
     object Settings : Screen("settings")
     object RemoteStart : Screen("remote_start")
     object EVCharging : Screen("ev_charging")
@@ -68,6 +69,7 @@ fun BlueDeckNavHost(
                 onNavigateToSurroundView = { navController.navigate(Screen.SurroundView.route) },
                 onNavigateToDigitalKey = { navController.navigate(Screen.DigitalKey.route) },
                 onNavigateToObd = { navController.navigate(Screen.ObdDiagnostics.route) },
+                onNavigateToRecentCommands = { navController.navigate(Screen.RecentCommands.route) },
                 onNavigateToRemoteStart = { navController.navigate(Screen.RemoteStart.route) }
             )
         }
@@ -89,6 +91,13 @@ fun BlueDeckNavHost(
 
         composable(Screen.Status.route) {
             StatusScreen(
+                vehicleViewModel = vehicleViewModel,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.RecentCommands.route) {
+            RecentCommandsScreen(
                 vehicleViewModel = vehicleViewModel,
                 onNavigateBack = { navController.popBackStack() }
             )
