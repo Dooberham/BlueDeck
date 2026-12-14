@@ -104,6 +104,8 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
+    // OpenStreetMap map for the Location screen (no API key)
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
 
     // Hilt DI
     implementation(libs.hilt.android)

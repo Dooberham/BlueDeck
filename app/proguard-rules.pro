@@ -31,3 +31,7 @@
 
 # DataStore
 -keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { *; }
+
+# OpenStreetMap map (Location screen)
+-keep class org.osmdroid.** { *; }
+-dontwarn org.osmdroid.**
