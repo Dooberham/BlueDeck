@@ -67,6 +67,8 @@ class PreferencesManager @Inject constructor(
         val CUSTOM_DASHBOARD_IMAGE_URI = stringPreferencesKey("custom_dashboard_image_uri")
         val COMMAND_HISTORY_JSON = stringPreferencesKey("command_history_json")
         val SHOW_RECENT_COMMANDS = booleanPreferencesKey("show_recent_commands")
+        val VEHICLES_CACHE_JSON = stringPreferencesKey("vehicles_cache_json")
+        val VEHICLES_CACHED_AT = longPreferencesKey("vehicles_cached_at")
         val WIDGET_VEHICLE_NAME = stringPreferencesKey("widget_vehicle_name")
         val WIDGET_VEHICLE_VIN = stringPreferencesKey("widget_vehicle_vin")
         val WIDGET_VEHICLE_ID = stringPreferencesKey("widget_vehicle_id")
@@ -475,6 +477,8 @@ class PreferencesManager @Inject constructor(
             prefs.remove(SERVICE_PIN)
             prefs.remove(TOKEN_EXPIRES_AT)
             prefs.remove(SESSION_EXPIRES_AT)
+            prefs.remove(VEHICLES_CACHE_JSON)
+            prefs.remove(VEHICLES_CACHED_AT)
             prefs[DEMO_MODE] = false
             prefs[PASSWORD_REQUIRED] = requirePassword
             if (!requirePassword) {
@@ -716,6 +720,27 @@ class PreferencesManager @Inject constructor(
 
     suspend fun clearCommandHistory() {
         dataStore.edit { it.remove(COMMAND_HISTORY_JSON) }
+    }
+
+    /** Full vehicle list as JSON plus the time it was fetched, or null when nothing is cached. */
+    suspend fun cachedVehicles(): Pair<String, Long>? {
+        val prefs = dataStore.data.first()
+        val json = prefs[VEHICLES_CACHE_JSON]?.takeIf { it.isNotBlank() } ?: return null
+        return json to (prefs[VEHICLES_CACHED_AT] ?: 0L)
+    }
+
+    suspend fun cacheVehicles(json: String) {
+        dataStore.edit { prefs ->
+            prefs[VEHICLES_CACHE_JSON] = json
+            prefs[VEHICLES_CACHED_AT] = System.currentTimeMillis()
+        }
+    }
+
+    suspend fun clearVehicleCache() {
+        dataStore.edit { prefs ->
+            prefs.remove(VEHICLES_CACHE_JSON)
+            prefs.remove(VEHICLES_CACHED_AT)
+        }
     }
 
     suspend fun cacheWidgetSnapshot(snapshot: WidgetVehicleSnapshot) {

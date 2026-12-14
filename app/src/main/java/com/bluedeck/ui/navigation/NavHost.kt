@@ -25,6 +25,7 @@ sealed class Screen(val route: String) {
     object DriverProfiles : Screen("driver_profiles")
     object SurroundView : Screen("surround_view")
     object ClimatePresets : Screen("climate_presets")
+    object ClimateV2 : Screen("climate_v2")
     object DigitalKey : Screen("digital_key")
     object ObdDiagnostics : Screen("obd_diagnostics")
 }
@@ -54,26 +55,28 @@ fun BlueDeckNavHost(
         }
 
         composable(Screen.Dashboard.route) {
-            DashboardScreen(
+            HomeV2Screen(
                 vehicleViewModel = vehicleViewModel,
                 onNavigateToControls = { navController.navigate(Screen.Controls.route) },
+                onNavigateToClimate = { navController.navigate(Screen.ClimateV2.route) },
                 onNavigateToStatus = { navController.navigate(Screen.Status.route) },
                 onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
-                onNavigateToRemoteStart = { navController.navigate(Screen.RemoteStart.route) },
                 onNavigateToEVCharging = { navController.navigate(Screen.EVCharging.route) },
                 onNavigateToLocation = { navController.navigate(Screen.Location.route) },
                 onNavigateToValetMode = { navController.navigate(Screen.ValetMode.route) },
                 onNavigateToDriverProfiles = { navController.navigate(Screen.DriverProfiles.route) },
                 onNavigateToSurroundView = { navController.navigate(Screen.SurroundView.route) },
-                onNavigateToSeatPresets = { navController.navigate(Screen.ClimatePresets.route) },
                 onNavigateToDigitalKey = { navController.navigate(Screen.DigitalKey.route) },
                 onNavigateToObd = { navController.navigate(Screen.ObdDiagnostics.route) },
-                onLogout = {
-                    authViewModel.logout()
-                    navController.navigate(Screen.Login.route) {
-                        popUpTo(Screen.Dashboard.route) { inclusive = true }
-                    }
-                }
+                onNavigateToRemoteStart = { navController.navigate(Screen.RemoteStart.route) }
+            )
+        }
+
+        composable(Screen.ClimateV2.route) {
+            ClimateV2Screen(
+                vehicleViewModel = vehicleViewModel,
+                onBack = { navController.popBackStack() },
+                onNavigateToSeatPresets = { navController.navigate(Screen.ClimatePresets.route) }
             )
         }
 
