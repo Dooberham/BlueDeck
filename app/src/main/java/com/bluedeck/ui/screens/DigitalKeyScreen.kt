@@ -10,45 +10,15 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Nfc
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Smartphone
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -56,13 +26,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bluedeck.data.models.AdditionalVehicleDetails
-import com.bluedeck.ui.theme.SuccessGreen
-import com.bluedeck.ui.theme.WarningAmber
+import com.bluedeck.ui.components.ActionButton
+import com.bluedeck.ui.theme.AttentionColor
 import com.bluedeck.viewmodel.VehicleViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,314 +44,184 @@ fun DigitalKeyScreen(
     val context = LocalContext.current
     val selectedVehicle by vehicleViewModel.selectedVehicle.collectAsStateWithLifecycle()
     val details = selectedVehicle?.additionalDetails
-    val deviceCapabilities = rememberDigitalKeyDeviceCapabilities(context)
-    val appInstallState = rememberDigitalKeyAppInstallState(context)
+    val caps = rememberDigitalKeyDeviceCapabilities(context)
+    val apps = rememberDigitalKeyAppInstallState(context)
+    val vehicleName = selectedVehicle?.displayName ?: "Selected vehicle"
     val setupText = buildDigitalKeySetupText(
-        vehicleName = selectedVehicle?.displayName ?: "Selected vehicle",
-        details = details,
-        capabilities = deviceCapabilities,
-        appInstallState = appInstallState
+        vehicleName = vehicleName, details = details, capabilities = caps, appInstallState = apps
     )
+    val capable = details.digitalKeyCapableFlag()
+    val enrolled = details.digitalKeyEnrolledFlag()
+    val phoneReady = caps.hasNfc && caps.hasBle && caps.hasSecureLockScreen
+    val digitalKeyType = details?.digitalKeyType?.trim().orEmpty()
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Digital Key", fontWeight = FontWeight.Bold) },
+                title = { Text("Digital Key") },
                 navigationIcon = { IconButton(onClick = onNavigateBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            DigitalKeyHeroCard(details = details)
-
-            DigitalKeyStatusCard(
-                details = details,
-                vehicleName = selectedVehicle?.displayName ?: "Selected vehicle"
-            )
-
-            DeviceCapabilityCard(capabilities = deviceCapabilities)
-
-            InstalledAppsCard(appInstallState = appInstallState)
-
-            DigitalKeySetupCard(
-                details = details,
-                onOpenMyHyundai = { context.openPackageOrStore(MY_HYUNDAI_PACKAGE) },
-                onOpenHyundaiDigitalKey = { context.openPackageOrStore(HYUNDAI_DIGITAL_KEY_PACKAGE) },
-                onOpenGoogleWallet = { context.openPackageOrStore(GOOGLE_WALLET_PACKAGE) },
-                onOpenGoogleWalletHelp = { context.openUrl(GOOGLE_WALLET_CAR_KEY_HELP_URL) },
-                onOpenNfcSettings = { context.openNfcSettings() },
-                onOpenBluetoothSettings = { context.openBluetoothSettings() },
-                onCopySetupNotes = { context.copyToClipboard("Digital Key setup notes", setupText) }
-            )
-
-            SecurityBoundaryCard()
-        }
-    }
-}
-
-@Composable
-private fun DigitalKeyHeroCard(details: AdditionalVehicleDetails?) {
-    val capable = details.digitalKeyCapableFlag()
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f)),
-        shape = RoundedCornerShape(24.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f),
-                modifier = Modifier.size(54.dp)
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 560.dp).fillMaxWidth().fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
             ) {
-                Icon(
-                    Icons.Filled.Key,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.tertiary,
-                    modifier = Modifier.padding(14.dp)
-                )
-            }
-            Text(
-                text = if (capable) "This vehicle reports Digital Key support" else "Digital Key setup assistant",
-                color = MaterialTheme.colorScheme.onBackground,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                lineHeight = 28.sp
-            )
-            Text(
-                text = "BlueDeck can now act as a Digital Key launchpad: it checks phone readiness, shows the vehicle-reported enrollment flags, opens the official Hyundai/Wallet apps, and gives you a copyable setup checklist.",
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
-                lineHeight = 20.sp
-            )
-        }
-    }
-}
-
-@Composable
-private fun DigitalKeyStatusCard(
-    details: AdditionalVehicleDetails?,
-    vehicleName: String
-) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(vehicleName, color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            StatusLine("Digital Key capable", details.digitalKeyCapableLabel(), details.digitalKeyCapableFlag())
-            StatusLine("Digital Key enrolled", details.digitalKeyEnrolledLabel(), details.digitalKeyEnrolledFlag())
-            StatusLine("Digital Key type", details?.digitalKeyType?.takeIf { it.isNotBlank() } ?: "Unknown", null)
-        }
-    }
-}
-
-@Composable
-private fun DeviceCapabilityCard(capabilities: DigitalKeyDeviceCapabilities) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text("Phone readiness", color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            CapabilityLine(Icons.Filled.Nfc, "NFC", capabilities.hasNfc, "Required for tap-to-unlock and in-car pairing on many Hyundai Digital Key flows")
-            CapabilityLine(Icons.Filled.Bluetooth, "Bluetooth LE", capabilities.hasBle, "Used by Hyundai Digital Key 1 and some proximity/pairing flows")
-            CapabilityLine(Icons.Filled.Smartphone, "UWB", capabilities.hasUwb, "Required for passive Digital Key 2 Premium proximity unlock on supported phones")
-            CapabilityLine(Icons.Filled.Security, "Screen lock", capabilities.hasSecureLockScreen, "Wallet car keys require a secure device lock on most Android phones")
-        }
-    }
-}
-
-@Composable
-private fun InstalledAppsCard(appInstallState: DigitalKeyAppInstallState) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text("Official app availability", color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            StatusLine("MyHyundai with Bluelink", if (appInstallState.myHyundaiInstalled) "Installed" else "Missing", appInstallState.myHyundaiInstalled)
-            StatusLine("Hyundai Digital Key", if (appInstallState.hyundaiDigitalKeyInstalled) "Installed" else "Missing", appInstallState.hyundaiDigitalKeyInstalled)
-            StatusLine("Google Wallet", if (appInstallState.googleWalletInstalled) "Installed" else "Missing", appInstallState.googleWalletInstalled)
-            Text(
-                text = "For newer Hyundai Digital Key 2 vehicles, start in MyHyundai or the vehicle head unit. For older Digital Key 1 vehicles, the standalone Hyundai Digital Key app may be required.",
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-                fontSize = 13.sp,
-                lineHeight = 17.sp
-            )
-        }
-    }
-}
-
-@Composable
-private fun DigitalKeySetupCard(
-    details: AdditionalVehicleDetails?,
-    onOpenMyHyundai: () -> Unit,
-    onOpenHyundaiDigitalKey: () -> Unit,
-    onOpenGoogleWallet: () -> Unit,
-    onOpenGoogleWalletHelp: () -> Unit,
-    onOpenNfcSettings: () -> Unit,
-    onOpenBluetoothSettings: () -> Unit,
-    onCopySetupNotes: () -> Unit
-) {
-    val digitalKeyType = details?.digitalKeyType?.trim().orEmpty()
-    val setupTitle = if (digitalKeyType.isNotBlank()) "Set up $digitalKeyType" else "Set up your phone as a key"
-
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(setupTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            SetupStep("1", "Make sure the physical key fob is inside the vehicle and the vehicle is on or in accessory mode.")
-            SetupStep("2", "On the vehicle screen, open Setup → Vehicle → Digital Key → Smartphone Key, then choose Save, Pair, or Start Pairing.")
-            SetupStep("3", "Start the matching Hyundai flow from MyHyundai, Hyundai Digital Key, or the setup prompt shown on the vehicle screen.")
-            SetupStep("4", "Place the phone on the wireless charging pad/NFC reader when prompted, then finish the Wallet or Hyundai confirmation flow.")
-
-            Spacer(Modifier.height(2.dp))
-
-            Button(onClick = onOpenMyHyundai, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Key, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(8.dp))
-                Text("Open MyHyundai")
-                Spacer(Modifier.size(8.dp))
-                Icon(Icons.AutoMirrored.Filled.OpenInNew, null, modifier = Modifier.size(16.dp))
-            }
-            OutlinedButton(onClick = onOpenHyundaiDigitalKey, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Key, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(8.dp))
-                Text("Open Hyundai Digital Key")
-            }
-            OutlinedButton(onClick = onOpenGoogleWallet, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.CreditCard, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(8.dp))
-                Text("Open Google Wallet")
-            }
-            OutlinedButton(onClick = onOpenGoogleWalletHelp, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.CreditCard, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(8.dp))
-                Text("Google Wallet car key help")
-            }
-            OutlinedButton(onClick = onOpenNfcSettings, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Nfc, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(8.dp))
-                Text("Open NFC settings")
-            }
-            OutlinedButton(onClick = onOpenBluetoothSettings, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Bluetooth, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(8.dp))
-                Text("Open Bluetooth settings")
-            }
-            OutlinedButton(onClick = onCopySetupNotes, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Settings, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(8.dp))
-                Text("Copy setup checklist")
-            }
-        }
-    }
-}
-
-@Composable
-private fun SecurityBoundaryCard() {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = WarningAmber.copy(alpha = 0.14f)),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(18.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Icon(Icons.Filled.Security, null, tint = WarningAmber)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Security note", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(20.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Key, null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        when {
+                            enrolled -> "Key is set up"
+                            capable && phoneReady -> "Ready to set up"
+                            capable -> "Phone needs attention"
+                            else -> "Digital Key setup assistant"
+                        },
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    "BlueDeck cannot provision, emulate, clone, intercept, export, or store a vehicle key. Hyundai/Wallet owns the actual cryptographic key enrollment and secure-element storage.",
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
-                    lineHeight = 19.sp
+                    if (capable) "$vehicleName reports Digital Key support" else vehicleName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "BlueDeck is a Digital Key launchpad: it checks phone readiness, shows the vehicle-reported enrollment flags, opens the official Hyundai and Wallet apps, and gives you a copyable setup checklist.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                KeySectionTitle("Your car")
+                KeyRow(Icons.Filled.DirectionsCar, "Digital Key capable", details.digitalKeyCapableLabel(), if (capable) 1 else 0)
+                KeyRow(Icons.Filled.VerifiedUser, "Digital Key enrolled", details.digitalKeyEnrolledLabel(), if (enrolled) 1 else 0)
+                KeyRow(Icons.Filled.Key, "Digital Key type", details?.digitalKeyType?.takeIf { it.isNotBlank() } ?: "Unknown", 0)
+
+                KeySectionTitle("This phone")
+                KeyRow(Icons.Filled.Nfc, "NFC", if (caps.hasNfc) "Ready" else "Missing", if (caps.hasNfc) 1 else 2,
+                    "Required for tap-to-unlock and in-car pairing on many Hyundai Digital Key flows")
+                KeyRow(Icons.Filled.Bluetooth, "Bluetooth LE", if (caps.hasBle) "Ready" else "Missing", if (caps.hasBle) 1 else 2,
+                    "Used by Hyundai Digital Key 1 and some proximity and pairing flows")
+                KeyRow(Icons.Filled.Sensors, "UWB", if (caps.hasUwb) "Ready" else "Missing", if (caps.hasUwb) 1 else 2,
+                    "Required for passive Digital Key 2 Premium proximity unlock on supported phones")
+                KeyRow(Icons.Filled.Lock, "Screen lock", if (caps.hasSecureLockScreen) "Ready" else "Missing", if (caps.hasSecureLockScreen) 1 else 2,
+                    "Wallet car keys require a secure device lock on most Android phones")
+
+                KeySectionTitle("Official apps")
+                KeyRow(Icons.Filled.Apps, "MyHyundai with Bluelink", if (apps.myHyundaiInstalled) "Installed" else "Missing", if (apps.myHyundaiInstalled) 1 else 2)
+                KeyRow(Icons.Filled.Key, "Hyundai Digital Key", if (apps.hyundaiDigitalKeyInstalled) "Installed" else "Missing", if (apps.hyundaiDigitalKeyInstalled) 1 else 2)
+                KeyRow(Icons.Filled.Wallet, "Google Wallet", if (apps.googleWalletInstalled) "Installed" else "Missing", if (apps.googleWalletInstalled) 1 else 2)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "For newer Hyundai Digital Key 2 vehicles, start in MyHyundai or the vehicle head unit. For older Digital Key 1 vehicles, the standalone Hyundai Digital Key app may be required.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                KeySectionTitle(if (digitalKeyType.isNotBlank()) "Set up $digitalKeyType" else "Set up your phone as a key")
+                SetupStep("1", "Make sure the physical key fob is inside the vehicle and the vehicle is on or in accessory mode.")
+                SetupStep("2", "On the vehicle screen, open Setup → Vehicle → Digital Key → Smartphone Key, then choose Save, Pair, or Start Pairing.")
+                SetupStep("3", "Start the matching Hyundai flow from MyHyundai, Hyundai Digital Key, or the setup prompt shown on the vehicle screen.")
+                SetupStep("4", "Place the phone on the wireless charging pad or NFC reader when prompted, then finish the Wallet or Hyundai confirmation flow.")
+
+                Spacer(Modifier.height(16.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ActionButton("Open MyHyundai", Icons.AutoMirrored.Filled.OpenInNew, primary = true) { context.openPackageOrStore(MY_HYUNDAI_PACKAGE) }
+                    ActionButton("Open Hyundai Digital Key", Icons.Filled.Key, primary = false) { context.openPackageOrStore(HYUNDAI_DIGITAL_KEY_PACKAGE) }
+                    ActionButton("Open Google Wallet", Icons.Filled.Wallet, primary = false) { context.openPackageOrStore(GOOGLE_WALLET_PACKAGE) }
+                    ActionButton("Google Wallet car key help", Icons.AutoMirrored.Filled.HelpOutline, primary = false) { context.openUrl(GOOGLE_WALLET_CAR_KEY_HELP_URL) }
+                    ActionButton("Open NFC settings", Icons.Filled.Nfc, primary = false) { context.openNfcSettings() }
+                    ActionButton("Open Bluetooth settings", Icons.Filled.Bluetooth, primary = false) { context.openBluetoothSettings() }
+                    ActionButton("Copy setup checklist", Icons.Filled.ContentCopy, primary = false) { context.copyToClipboard("Digital Key setup notes", setupText) }
+                }
+
+                Spacer(Modifier.height(28.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(Modifier.padding(vertical = 16.dp), verticalAlignment = Alignment.Top) {
+                    Icon(Icons.Filled.Shield, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text("Security note", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "BlueDeck cannot provision, emulate, clone, intercept, export, or store a vehicle key. Hyundai and Wallet own the actual cryptographic key enrollment and secure-element storage.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
             }
         }
     }
 }
 
 @Composable
-private fun StatusLine(label: String, value: String, positive: Boolean?) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (positive != null) {
-                Icon(
-                    imageVector = if (positive) Icons.Filled.CheckCircle else Icons.Filled.Warning,
-                    contentDescription = null,
-                    tint = if (positive) SuccessGreen else WarningAmber,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Text(value, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
-        }
-    }
+private fun KeySectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(top = 28.dp, bottom = 4.dp).semantics { heading() }
+    )
 }
 
+/** tone: 0 neutral, 1 good, 2 needs attention. */
 @Composable
-private fun CapabilityLine(icon: ImageVector, title: String, enabled: Boolean, detail: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Icon(icon, null, tint = if (enabled) SuccessGreen else WarningAmber, modifier = Modifier.size(22.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
-            Text(detail, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f), fontSize = 13.sp, lineHeight = 17.sp)
+private fun KeyRow(icon: ImageVector, label: String, value: String, tone: Int, detail: String? = null) {
+    val signal = when (tone) { 2 -> AttentionColor; else -> MaterialTheme.colorScheme.onSurfaceVariant }
+    Column {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, null, tint = signal, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(14.dp))
+            val badge: @Composable () -> Unit = {
+                if (tone == 2) { Icon(Icons.Filled.Warning, null, tint = signal, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)) }
+                Text(value, style = MaterialTheme.typography.bodyLarge, color = if (tone == 2) signal else MaterialTheme.colorScheme.onSurface)
+            }
+            if (detail != null) {
+                // Rows with a description keep the status next to the label, so the description keeps the full width.
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(12.dp))
+                        badge()
+                    }
+                    Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                Column(Modifier.weight(1f)) { Text(label, style = MaterialTheme.typography.bodyLarge) }
+                Spacer(Modifier.width(12.dp))
+                badge()
+            }
         }
-        Text(if (enabled) "Ready" else "Missing", color = if (enabled) SuccessGreen else WarningAmber, fontWeight = FontWeight.Bold)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
 @Composable
 private fun SetupStep(number: String, text: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
         Text(
-            text = number,
-            color = MaterialTheme.colorScheme.tertiary,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier
-                .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f), CircleShape)
-                .padding(horizontal = 10.dp, vertical = 5.dp)
+            number,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(36.dp)
         )
-        Text(text, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f), lineHeight = 19.sp)
+        Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
     }
 }
 

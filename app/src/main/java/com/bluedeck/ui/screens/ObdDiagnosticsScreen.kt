@@ -11,6 +11,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.bluedeck.data.obd.Aux12vState
+import com.bluedeck.ui.components.ActionButton
+import com.bluedeck.ui.theme.AttentionColor
+import com.bluedeck.ui.theme.ChargingGreen
+import com.bluedeck.ui.theme.ErrorRed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -82,101 +94,158 @@ fun ObdDiagnosticsScreen(
         statusMessage?.let { kotlinx.coroutines.delay(4000); obdViewModel.clearStatusMessage() }
     }
 
+    val live = connectionState == ObdConnectionState.LOGGING || connectionState == ObdConnectionState.CONNECTED
+    val adapterLabel = when (config.transportType) {
+        ObdTransportType.BLUETOOTH -> config.bluetoothName ?: config.bluetoothAddress ?: "No adapter selected"
+        ObdTransportType.WIFI -> "${config.wifiHost}:${config.wifiPort}"
+    }
+    val statusTone = when (connectionState) {
+        ObdConnectionState.LOGGING -> MaterialTheme.colorScheme.onSurface
+        ObdConnectionState.CONNECTED -> MaterialTheme.colorScheme.onSurface
+        ObdConnectionState.ERROR -> ErrorRed
+        ObdConnectionState.CONNECTING -> MaterialTheme.colorScheme.onSurfaceVariant
+        ObdConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val statusTitle = when (connectionState) {
+        ObdConnectionState.LOGGING -> "Logging"
+        ObdConnectionState.CONNECTED -> "Connected"
+        ObdConnectionState.CONNECTING -> "Connecting"
+        ObdConnectionState.ERROR -> "Connection error"
+        ObdConnectionState.DISCONNECTED -> "Not connected"
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("OBD Diagnostics", fontWeight = FontWeight.Bold) },
+                title = { Text("OBD diagnostics") },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         },
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = {
             statusMessage?.let { msg ->
                 Snackbar { Text(msg) }
             }
         }
     ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().fillMaxHeight(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)
         ) {
             item {
-                ConnectionCard(
-                    connectionState = connectionState,
-                    adapterLabel = when (config.transportType) {
-                        ObdTransportType.BLUETOOTH ->
-                            config.bluetoothName ?: config.bluetoothAddress ?: "No adapter selected"
-                        ObdTransportType.WIFI ->
-                            "${config.wifiHost}:${config.wifiPort}"
-                    },
-                    onConnect = { withBluetoothPermission { obdViewModel.connect() } },
-                    onDisconnect = { obdViewModel.disconnect() },
-                    onStartLogging = {
-                        withBluetoothPermission { obdViewModel.startLogging(selectedVehicle?.vin) }
-                    },
-                    onStopLogging = { obdViewModel.stopLogging() }
+                Spacer(Modifier.height(20.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        when (connectionState) {
+                            ObdConnectionState.LOGGING -> Icons.Filled.FiberManualRecord
+                            ObdConnectionState.ERROR -> Icons.Filled.ErrorOutline
+                            ObdConnectionState.DISCONNECTED -> Icons.Filled.PowerOff
+                            else -> Icons.Filled.Power
+                        },
+                        null, tint = statusTone, modifier = Modifier.size(32.dp)
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        statusTitle,
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    adapterLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(Modifier.height(20.dp))
+                val canConnect = connectionState == ObdConnectionState.DISCONNECTED || connectionState == ObdConnectionState.ERROR
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (canConnect || connectionState == ObdConnectionState.CONNECTING) {
+                        ActionButton(
+                            "Connect", Icons.Filled.Bluetooth, primary = true,
+                            enabled = canConnect, loading = connectionState == ObdConnectionState.CONNECTING
+                        ) { withBluetoothPermission { obdViewModel.connect() } }
+                    } else {
+                        if (connectionState == ObdConnectionState.LOGGING) {
+                            ActionButton("Stop logging", Icons.Filled.Stop, primary = true) { obdViewModel.stopLogging() }
+                        } else {
+                            ActionButton("Start logging", Icons.Filled.FiberManualRecord, primary = true) {
+                                withBluetoothPermission { obdViewModel.startLogging(selectedVehicle?.vin) }
+                            }
+                        }
+                        ActionButton("Disconnect", Icons.Filled.PowerOff, primary = false) { obdViewModel.disconnect() }
+                    }
+                }
             }
 
-            if (connectionState == ObdConnectionState.LOGGING || connectionState == ObdConnectionState.CONNECTED) {
-                item { MetricSection("Battery") {
-                    MetricRow("12V aux", snapshot.auxVoltageV?.let { String.format(Locale.US, "%.1f V", it) } ?: "—")
-                    MetricRow("12V state", snapshot.aux12vState.name.lowercase().replaceFirstChar { it.titlecase() })
-                    MetricRow("Traction SOC", snapshot.tractionSocPercent?.let { "${it.toInt()}%" } ?: "—")
-                    MetricRow("Traction SOH", snapshot.tractionSohPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "—")
-                    MetricRow("Charging", snapshot.isCharging?.let { if (it) "Yes" else "No" } ?: "—")
-                    MetricRow("Temp min/max/avg", listOfNotNull(
+            if (live) {
+                item { ObdSection("Battery") }
+                item {
+                    val aux = snapshot.aux12vState
+                    MetricRow(Icons.Filled.BatteryStd, "12V aux", snapshot.auxVoltageV?.let { String.format(Locale.US, "%.1f V", it) } ?: "—")
+                    MetricRow(Icons.Filled.Sync, "12V state", aux.name.lowercase().replaceFirstChar { it.titlecase() },
+                        tone = if (aux == Aux12vState.DISCHARGING) 1 else 0)
+                    MetricRow(Icons.Filled.BatteryChargingFull, "Traction SOC", snapshot.tractionSocPercent?.let { "${it.toInt()}%" } ?: "—")
+                    MetricRow(Icons.Filled.MonitorHeart, "Traction SOH", snapshot.tractionSohPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "—",
+                        tone = if ((snapshot.tractionSohPercent ?: 100.0) < 85.0) 1 else 0)
+                    MetricRow(Icons.Filled.Bolt, "Charging", snapshot.isCharging?.let { if (it) "Yes" else "No" } ?: "—",
+                        tone = if (snapshot.isCharging == true) 3 else 0)
+                    MetricRow(Icons.Filled.Thermostat, "Temp min/max/avg", listOfNotNull(
                         snapshot.batteryTempMinC?.let { String.format(Locale.US, "%.0f", it) },
                         snapshot.batteryTempMaxC?.let { String.format(Locale.US, "%.0f", it) },
                         snapshot.batteryTempAvgC?.let { String.format(Locale.US, "%.0f", it) }
                     ).joinToString(" / ").ifBlank { "—" })
-                    MetricRow("Heater", snapshot.batteryHeaterState.name.lowercase().replaceFirstChar { it.titlecase() })
-                } }
+                    MetricRow(Icons.Filled.LocalFireDepartment, "Heater", snapshot.batteryHeaterState.name.lowercase().replaceFirstChar { it.titlecase() })
+                }
 
-                item { MetricSection("Cells") {
-                    MetricRow("Min / max / avg", listOfNotNull(
+                item { ObdSection("Cells") }
+                item {
+                    MetricRow(Icons.Filled.Tune, "Min / max / avg", listOfNotNull(
                         snapshot.cellVoltageMinV?.let { String.format(Locale.US, "%.3f V", it) },
                         snapshot.cellVoltageMaxV?.let { String.format(Locale.US, "%.3f V", it) },
                         snapshot.cellVoltageAvgV?.let { String.format(Locale.US, "%.3f V", it) }
                     ).joinToString(" / ").ifBlank { "—" })
-                    MetricRow("Deviation", snapshot.cellVoltageDeviationV?.let { String.format(Locale.US, "%.3f V", it) } ?: "—")
-                } }
+                    MetricRow(Icons.Filled.SwapVert, "Deviation", snapshot.cellVoltageDeviationV?.let { String.format(Locale.US, "%.3f V", it) } ?: "—",
+                        tone = if ((snapshot.cellVoltageDeviationV ?: 0.0) > 0.1) 1 else 0)
+                }
 
-                item { MetricSection("Drivetrain") {
-                    MetricRow("Front motor RPM", snapshot.frontMotorRpm?.toString() ?: "—")
-                    MetricRow("Rear motor RPM", snapshot.rearMotorRpm?.toString() ?: "—")
-                } }
+                item { ObdSection("Drivetrain") }
+                item {
+                    MetricRow(Icons.Filled.Settings, "Front motor RPM", snapshot.frontMotorRpm?.toString() ?: "—")
+                    MetricRow(Icons.Filled.Settings, "Rear motor RPM", snapshot.rearMotorRpm?.toString() ?: "—")
+                }
 
-                item { MetricSection("Lighting") {
+                item { ObdSection("Lighting") }
+                item {
                     if (snapshot.lightingSupported) {
-                        MetricRow("Brake lights", snapshot.brakeLightOn?.let { if (it) "On" else "Off" } ?: "—")
-                        MetricRow("Headlights", snapshot.headlightOn?.let { if (it) "On" else "Off" } ?: "—")
+                        MetricRow(Icons.Filled.StopCircle, "Brake lights", snapshot.brakeLightOn?.let { if (it) "On" else "Off" } ?: "—")
+                        MetricRow(Icons.Filled.Highlight, "Headlights", snapshot.headlightOn?.let { if (it) "On" else "Off" } ?: "—")
                     } else {
                         Text(
                             "Lighting status not available on this vehicle via OBD.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 8.dp)
                         )
                     }
-                } }
+                }
             }
 
-            item {
-                Text("Session history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            }
+            item { ObdSection("Session history") }
 
             if (sessions.isEmpty()) {
                 item {
                     Text(
                         "No OBD sessions yet. Connect an adapter and start logging while driving.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp)
                     )
                 }
             } else {
@@ -195,66 +264,40 @@ fun ObdDiagnosticsScreen(
                 }
             }
 
-            item { Spacer(Modifier.height(24.dp)) }
+            item { Spacer(Modifier.height(32.dp)) }
+        }
         }
     }
 }
 
 @Composable
-private fun ConnectionCard(
-    connectionState: ObdConnectionState,
-    adapterLabel: String,
-    onConnect: () -> Unit,
-    onDisconnect: () -> Unit,
-    onStartLogging: () -> Unit,
-    onStopLogging: () -> Unit
-) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Adapter", style = MaterialTheme.typography.labelLarge)
-            Text(adapterLabel, style = MaterialTheme.typography.bodyLarge)
+private fun ObdSection(title: String) {
+    Text(
+        title,
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(top = 28.dp, bottom = 4.dp).semantics { heading() }
+    )
+}
+
+/** tone: 0 neutral, 1 needs attention, 3 active (green). */
+@Composable
+private fun MetricRow(icon: ImageVector, label: String, value: String, tone: Int = 0) {
+    val signal = when (tone) { 1 -> AttentionColor; 3 -> ChargingGreen; else -> MaterialTheme.colorScheme.onSurfaceVariant }
+    Column {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, null, tint = signal, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(14.dp))
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Text(
-                "Status: ${connectionState.name.lowercase().replace('_', ' ')}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary
+                value,
+                style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+                color = if (tone == 0) MaterialTheme.colorScheme.onSurface else signal
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onConnect, enabled = connectionState == ObdConnectionState.DISCONNECTED || connectionState == ObdConnectionState.ERROR) {
-                    Text("Connect")
-                }
-                OutlinedButton(onClick = onDisconnect, enabled = connectionState != ObdConnectionState.DISCONNECTED) {
-                    Text("Disconnect")
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = onStartLogging,
-                    enabled = connectionState != ObdConnectionState.LOGGING
-                ) { Text("Start logging") }
-                OutlinedButton(
-                    onClick = onStopLogging,
-                    enabled = connectionState == ObdConnectionState.LOGGING
-                ) { Text("Stop") }
-            }
         }
-    }
-}
-
-@Composable
-private fun MetricSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            content()
-        }
-    }
-}
-
-@Composable
-private fun MetricRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -265,25 +308,30 @@ private fun SessionRow(
     onExport: () -> Unit,
     onSyncDrive: () -> Unit
 ) {
-    Card(Modifier.fillMaxWidth()) {
+    Column {
         Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Icon(Icons.Filled.Route, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Text(label, style = MaterialTheme.typography.bodyLarge)
                 session.vin?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (!session.driveFileId.isNullOrBlank()) {
-                    Text("Synced to Drive", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.CloudDone, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Synced to Drive", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
-            TextButton(onClick = onExport) { Text("CSV") }
-            TextButton(onClick = onSyncDrive) { Text("Drive") }
+            IconButton(onClick = onExport) { Icon(Icons.Filled.FileDownload, "Export CSV") }
+            IconButton(onClick = onSyncDrive) { Icon(Icons.Filled.CloudUpload, "Sync to Drive") }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
