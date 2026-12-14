@@ -21,6 +21,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -37,6 +41,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.material.icons.automirrored.filled.Login
+import com.bluedeck.ui.components.ActionButton
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -76,6 +90,7 @@ fun LoginScreen(
     var stayLoggedIn30Days by remember { mutableStateOf(true) }
     var biometricPromptLaunched by remember { mutableStateOf(false) }
     var regionMenuExpanded by remember { mutableStateOf(false) }
+    var showOptions by remember { mutableStateOf(false) }
     val selectedRegion = remember(selectedRegionName) {
         runCatching { Region.valueOf(selectedRegionName) }.getOrDefault(Region.US_HYUNDAI)
     }
@@ -150,127 +165,98 @@ fun LoginScreen(
         bottomBar = {
             Surface(
                 color = MaterialTheme.colorScheme.background,
-                tonalElevation = 4.dp
+                tonalElevation = 0.dp
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .imePadding()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 32.dp, vertical = 16.dp)
-                ) {
-                    Button(
-                        onClick = { submitLogin() },
-                        enabled = canSubmit,
+                Column {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    Column(
                         modifier = Modifier
+                            .widthIn(max = 560.dp)
                             .fillMaxWidth()
-                            .height(56.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        shape = MaterialTheme.shapes.medium
+                            .imePadding()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 16.dp)
                     ) {
-                        if (uiState.isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
+                        ActionButton(
+                            label = if (otpRequired) "Verify code" else "Sign in",
+                            icon = if (otpRequired) Icons.Filled.Pin else Icons.AutoMirrored.Filled.Login,
+                            primary = true,
+                            enabled = canSubmit,
+                            loading = uiState.isLoading
+                        ) { submitLogin() }
+                        if (!otpRequired) {
+                            TextButton(
+                                onClick = { authViewModel.enterDemoMode() },
+                                enabled = !uiState.isLoading,
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 4.dp)
+                            ) {
+                                Icon(Icons.Filled.PlayCircleOutline, null, Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Try demo mode", style = MaterialTheme.typography.bodyLarge)
+                            }
                             Text(
-                                if (otpRequired) "Verify Code" else "Sign In",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold
+                                text = "Unofficial app. Not affiliated with Hyundai or Kia.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
                             )
                         }
                     }
-                    if (!otpRequired) {
-                        Spacer(Modifier.height(12.dp))
-                        OutlinedButton(
-                            onClick = { authViewModel.enterDemoMode() },
-                            enabled = !uiState.isLoading,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                            shape = MaterialTheme.shapes.medium
-                        ) {
-                            Text(
-                                "Try Demo Mode",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                        Text(
-                            text = "Explore BlueDeck with a demo IONIQ 5 and EV6 — no account required.",
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
-                            style = MaterialTheme.typography.bodySmall,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp)
-                        )
-                    }
+                }
                 }
             }
         }
     ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .fillMaxHeight()
                 .verticalScroll(scrollState)
-                .padding(horizontal = 32.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 20.dp, vertical = 24.dp)
         ) {
-            Icon(
-                imageVector = Icons.Filled.DirectionsCar,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(if (otpRequired) 56.dp else 72.dp)
-            )
-            Spacer(Modifier.height(if (otpRequired) 12.dp else 16.dp))
             Text(
-                text = "BlueDeck",
-                fontSize = if (otpRequired) 30.sp else 36.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                text = if (otpRequired) "Verify it's you" else "Sign in",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { heading() }
             )
-            if (!otpRequired) {
-                Text(
-                    text = "Hyundai & Kia Remote Access",
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                )
-            }
-
-            Spacer(Modifier.height(if (otpRequired) 20.dp else 32.dp))
+            Spacer(Modifier.height(if (otpRequired) 20.dp else 28.dp))
 
             ExposedDropdownMenuBox(
                 expanded = regionMenuExpanded,
                 onExpandedChange = { regionMenuExpanded = !regionMenuExpanded },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                OutlinedTextField(
+                LoginField(
                     value = selectedRegion.label,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Region & Brand") },
-                    leadingIcon = { Icon(Icons.Filled.Public, contentDescription = null) },
+                    label = { Text("Region and brand") },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = regionMenuExpanded) },
                     singleLine = false,
                     maxLines = 2,
                     modifier = Modifier
                         .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
                         .fillMaxWidth()
-                        .heightIn(min = 64.dp),
-                    colors = loginFieldColors()
+                        .heightIn(min = 56.dp),
                 )
 
                 ExposedDropdownMenu(
                     expanded = regionMenuExpanded,
                     onDismissRequest = { regionMenuExpanded = false }
                 ) {
+                    Text(
+                        text = "Choose this before signing in. Different regions use different Hyundai/Kia services.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 280.dp)
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Region.entries.filter { it != Region.AU }.forEach { region ->
                         DropdownMenuItem(
                             text = {
@@ -297,24 +283,12 @@ fun LoginScreen(
                 }
             }
 
-            if (!otpRequired) {
-                Text(
-                    text = "Choose this before signing in. Different regions use different Hyundai/Kia services.",
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp)
-                )
-            }
+            Spacer(Modifier.height(4.dp))
 
-            Spacer(Modifier.height(16.dp))
-
-            OutlinedTextField(
+            LoginField(
                 value = username,
                 onValueChange = { username = it; authViewModel.clearError() },
-                label = { Text("Bluelink / UVO Email") },
-                leadingIcon = { Icon(Icons.Filled.Email, null) },
+                label = { Text("Bluelink / UVO email") },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Email,
                     imeAction = ImeAction.Next
@@ -326,22 +300,20 @@ fun LoginScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .credentialAutofill(ContentType.Username + ContentType.EmailAddress),
-                colors = loginFieldColors()
             )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(4.dp))
 
-            OutlinedTextField(
+            LoginField(
                 value = password,
                 onValueChange = { password = it; authViewModel.clearError() },
                 label = { Text("Password") },
-                leadingIcon = { Icon(Icons.Filled.Lock, null) },
                 trailingIcon = {
                     IconButton(onClick = { passwordVisible = !passwordVisible }) {
                         Icon(
                             if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                             contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
@@ -364,19 +336,18 @@ fun LoginScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .credentialAutofill(ContentType.Password),
-                colors = loginFieldColors()
             )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(4.dp))
 
-            OutlinedTextField(
+            LoginField(
                 value = servicePin,
                 onValueChange = { value ->
                     servicePin = value.filter { it.isDigit() }.take(4)
                     authViewModel.clearError()
                 },
                 label = { Text("Bluelink PIN") },
-                leadingIcon = { Icon(Icons.Filled.Lock, null) },
+                supportingText = "Required for unlock, remote start, horn, and lights.",
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.NumberPassword,
@@ -394,16 +365,6 @@ fun LoginScreen(
                 ),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                colors = loginFieldColors()
-            )
-
-            Text(
-                text = "Required for unlock, remote start, horn, and lights.",
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp)
             )
 
             if (otpRequired) {
@@ -448,14 +409,13 @@ fun LoginScreen(
                             Spacer(Modifier.height(12.dp))
                         }
                     }
-                    OutlinedTextField(
+                    LoginField(
                         value = otpCode,
                         onValueChange = { value ->
                             otpCode = value.filter { it.isDigit() }.take(8)
                             authViewModel.clearError()
                         },
                         label = { Text("Verification code") },
-                        leadingIcon = { Icon(Icons.Filled.VerifiedUser, null) },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.NumberPassword,
@@ -478,12 +438,11 @@ fun LoginScreen(
                                     coroutineScope.launch { bringOtpIntoView.bringIntoView() }
                                 }
                             },
-                        colors = loginFieldColors()
                     )
                     Text(
                         text = uiState.otpChallenge?.destinationLabel?.let { "Code sent to $it" }
                             ?: "Enter the verification code sent to your email or phone.",
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -504,12 +463,13 @@ fun LoginScreen(
                     }
                     if (uiState.otpChallenge?.supportsTrustDevice == true) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                                .toggleable(value = rememberDevice, role = Role.Checkbox, onValueChange = { rememberDevice = it }),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(
                                 checked = rememberDevice,
-                                onCheckedChange = { rememberDevice = it },
+                                onCheckedChange = null,
                                 colors = loginCheckboxColors()
                             )
                             Text(
@@ -534,6 +494,7 @@ fun LoginScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 4.dp)
+                            .semantics { liveRegion = LiveRegionMode.Assertive }
                     ) {
                         Icon(
                             Icons.Filled.ErrorOutline,
@@ -545,7 +506,7 @@ fun LoginScreen(
                         Text(
                             text = error,
                             color = ErrorRed,
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodyMedium
                         )
                     }
                 }
@@ -554,89 +515,163 @@ fun LoginScreen(
             if (!otpRequired) {
                 Spacer(Modifier.height(20.dp))
 
+                val optionsSummary = listOfNotNull(
+                    if (stayLoggedIn30Days) "Stay signed in 30 days" else null,
+                    if (saveForBiometrics) "Biometric sign-in" else null
+                ).ifEmpty { listOf("Off") }.joinToString(" · ")
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        .clickable(role = Role.Button) { showOptions = true },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Checkbox(
-                        checked = stayLoggedIn30Days,
-                        onCheckedChange = { stayLoggedIn30Days = it },
-                        colors = loginCheckboxColors()
-                    )
                     Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "Stay logged in for 30 days",
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            text = "Keep the app session open and refresh tokens when needed.",
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                        Text("Sign-in options", style = MaterialTheme.typography.bodyLarge)
+                        Text(optionsSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-
-                Spacer(Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = saveForBiometrics,
-                        onCheckedChange = { saveForBiometrics = it },
-                        colors = loginCheckboxColors()
-                    )
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "Save login for biometric sign-in",
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            text = "Stored locally with Android Keystore encryption.",
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text(
+                    text = "Sign in with your existing Bluelink or Kia Connect account.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
 
                 AnimatedVisibility(visible = biometricLoginAvailable) {
                     Column {
                         Spacer(Modifier.height(12.dp))
-                        OutlinedButton(
-                            onClick = { launchBiometricLogin() },
-                            enabled = !uiState.isLoading,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
-                        ) {
-                            Icon(Icons.Filled.Fingerprint, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Sign in with Biometrics", fontWeight = FontWeight.SemiBold)
-                        }
+                        ActionButton(
+                            label = "Sign in with biometrics",
+                            icon = Icons.Filled.Fingerprint,
+                            primary = false,
+                            enabled = !uiState.isLoading
+                        ) { launchBiometricLogin() }
                     }
                 }
-            }
-
-            Spacer(Modifier.height(24.dp))
-
-            if (!otpRequired) {
-                Text(
-                    text = "Uses your existing Bluelink / Kia Connect credentials.\nThis app is not affiliated with Hyundai or Kia.",
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
-                    style = MaterialTheme.typography.bodySmall,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
             }
 
             Spacer(Modifier.height(16.dp))
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
         }
+        }
     }
+
+    if (showOptions) {
+        SignInOptionsSheet(
+            stayLoggedIn = stayLoggedIn30Days,
+            onStayLoggedIn = { stayLoggedIn30Days = it },
+            saveBiometrics = saveForBiometrics,
+            onSaveBiometrics = { saveForBiometrics = it },
+            onDismiss = { showOptions = false }
+        )
+    }
+}
+
+
+@Composable
+private fun neutralSwitchColors() = SwitchDefaults.colors(
+    checkedThumbColor = MaterialTheme.colorScheme.background,
+    checkedTrackColor = MaterialTheme.colorScheme.onSurface,
+    checkedBorderColor = Color.Transparent,
+    uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+    uncheckedTrackColor = Color.Transparent,
+    uncheckedBorderColor = MaterialTheme.colorScheme.outline
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SignInOptionsSheet(
+    stayLoggedIn: Boolean,
+    onStayLoggedIn: (Boolean) -> Unit,
+    saveBiometrics: Boolean,
+    onSaveBiometrics: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            Text("Sign-in options", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                    .toggleable(value = stayLoggedIn, role = Role.Switch, onValueChange = onStayLoggedIn),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Stay logged in for 30 days", style = MaterialTheme.typography.bodyLarge)
+                    Text("Keep the app session open and refresh tokens when needed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.width(16.dp))
+                Switch(checked = stayLoggedIn, onCheckedChange = null, colors = neutralSwitchColors())
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                    .toggleable(value = saveBiometrics, role = Role.Switch, onValueChange = onSaveBiometrics),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Save login for biometric sign-in", style = MaterialTheme.typography.bodyLarge)
+                    Text("Stored locally with Android Keystore encryption.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.width(16.dp))
+                Switch(checked = saveBiometrics, onCheckedChange = null, colors = neutralSwitchColors())
+            }
+            Spacer(Modifier.height(16.dp))
+            ActionButton(label = "Done", icon = null, primary = true) { onDismiss() }
+        }
+    }
+}
+
+/** Underline field with no start/end inset, so labels and values sit flush with the screen margin. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LoginField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    supportingText: String? = null,
+    singleLine: Boolean = true,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default
+) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val colors = loginFieldColors()
+    androidx.compose.foundation.text.BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.heightIn(min = 56.dp),
+        readOnly = readOnly,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.onSurface),
+        visualTransformation = visualTransformation,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        interactionSource = interaction,
+        singleLine = singleLine,
+        maxLines = maxLines,
+        decorationBox = { inner ->
+            TextFieldDefaults.DecorationBox(
+                value = value,
+                innerTextField = inner,
+                enabled = true,
+                singleLine = singleLine,
+                visualTransformation = visualTransformation,
+                interactionSource = interaction,
+                label = label,
+                trailingIcon = trailingIcon,
+                supportingText = if (focused && supportingText != null) { { Text(supportingText) } } else null,
+                colors = colors,
+                contentPadding = TextFieldDefaults.contentPaddingWithLabel(start = 0.dp, end = 0.dp)
+            )
+        }
+    )
 }
 
 @Composable
@@ -649,14 +684,18 @@ private fun loginCheckboxColors() = CheckboxDefaults.colors(
 )
 
 @Composable
-private fun loginFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = MaterialTheme.colorScheme.primary,
-    focusedLabelColor = MaterialTheme.colorScheme.primary,
+private fun loginFieldColors() = TextFieldDefaults.colors(
+    focusedContainerColor = Color.Transparent,
+    unfocusedContainerColor = Color.Transparent,
+    disabledContainerColor = Color.Transparent,
+    errorContainerColor = Color.Transparent,
+    focusedIndicatorColor = MaterialTheme.colorScheme.onSurface,
+    unfocusedIndicatorColor = MaterialTheme.colorScheme.outline,
+    focusedLabelColor = MaterialTheme.colorScheme.onSurface,
+    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
     focusedTextColor = MaterialTheme.colorScheme.onSurface,
-    unfocusedTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-    unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
-    unfocusedLabelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-    cursorColor = MaterialTheme.colorScheme.primary
+    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+    cursorColor = MaterialTheme.colorScheme.onSurface
 )
 
 private fun launchBlueDeckBiometricPrompt(

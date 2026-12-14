@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bluedeck.data.obd.ObdConnectionState
-import com.bluedeck.ui.components.ControlSection
 import com.bluedeck.data.models.*
 import com.bluedeck.data.models.heatSupportState
 import com.bluedeck.data.models.seatConfigFor
@@ -40,8 +39,29 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val SeatHeatOrange = Color(0xFFFF9800)
-private val SeatVentBlue = Color(0xFF03A9F4)
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import com.bluedeck.ui.components.ActionButton
+import com.bluedeck.ui.components.CommandStatusBanner
+import com.bluedeck.ui.components.FreshnessLine
+import com.bluedeck.ui.components.freshnessLabel
+import com.bluedeck.viewmodel.CommandStatus
+import kotlinx.coroutines.delay
+
+private data class AttentionItem(val icon: ImageVector, val text: String, val severe: Boolean = false)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,27 +77,28 @@ fun StatusScreen(
     val commandState by vehicleViewModel.commandState.collectAsStateWithLifecycle()
     val statusError by vehicleViewModel.statusError.collectAsStateWithLifecycle()
     val isLoading by vehicleViewModel.isStatusLoading.collectAsStateWithLifecycle()
+    val lastRefresh by vehicleViewModel.lastStatusRefresh.collectAsStateWithLifecycle(initialValue = 0L)
     val temperatureUnit by vehicleViewModel.temperatureUnit.collectAsStateWithLifecycle()
     val distanceUnit by vehicleViewModel.distanceUnit.collectAsStateWithLifecycle()
     val timeZoneMode by vehicleViewModel.timeZoneMode.collectAsStateWithLifecycle()
     val timeFormat by vehicleViewModel.timeFormat.collectAsStateWithLifecycle()
 
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(30_000L); now = System.currentTimeMillis() } }
+    val age = if (lastRefresh > 0L) freshnessLabel(now - lastRefresh) else null
+    val stale = statusError != null && !isLoading
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Vehicle Status", fontWeight = FontWeight.Bold) },
+                title = { Text("Status") },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
-                    }
+                    IconButton(onClick = onNavigateBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },
                 actions = {
                     IconButton(onClick = { vehicleViewModel.refreshStatus(true) }) {
-                        if (isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
-                        } else {
-                            Icon(Icons.Filled.Refresh, "Refresh", tint = MaterialTheme.colorScheme.primary)
-                        }
+                        if (isLoading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Filled.Refresh, "Refresh from the car")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -85,404 +106,401 @@ fun StatusScreen(
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
-        if (status == null) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Filled.DirectionsCar, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f), modifier = Modifier.size(64.dp))
-                    Spacer(Modifier.height(16.dp))
-                    Text("No status data", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = { vehicleViewModel.refreshStatus(true) }) {
-                        Text("Refresh Now")
-                    }
-                }
-            }
-        } else {
-            val s = status!!
-            val vehicle = selectedVehicle
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // ─── Doors ─────────────────────────────────────────────────────
-                ControlSection(title = "Doors & Security") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatusRow(
-                            icon = Icons.Filled.Lock,
-                            label = "Door Locks",
-                            value = if (s.doorsLocked) "Locked" else "Unlocked",
-                            valueColor = if (s.doorsLocked) SuccessGreen else WarningAmber
-                        )
-                        s.doorOpenStatus?.let { doors ->
-                            StatusRow(Icons.Filled.DoorFront, "Front Left Door",
-                                if (doors.frontLeft == 1) "Open" else "Closed",
-                                if (doors.frontLeft == 1) WarningAmber else SuccessGreen)
-                            StatusRow(Icons.Filled.DoorFront, "Front Right Door",
-                                if (doors.frontRight == 1) "Open" else "Closed",
-                                if (doors.frontRight == 1) WarningAmber else SuccessGreen)
-                            StatusRow(Icons.Filled.DoorBack, "Rear Left Door",
-                                if (doors.backLeft == 1) "Open" else "Closed",
-                                if (doors.backLeft == 1) WarningAmber else SuccessGreen)
-                            StatusRow(Icons.Filled.DoorBack, "Rear Right Door",
-                                if (doors.backRight == 1) "Open" else "Closed",
-                                if (doors.backRight == 1) WarningAmber else SuccessGreen)
-                        }
-                        StatusRow(Icons.Filled.Inventory2, "Trunk",
-                            if (s.trunkOpenStatus) "Open" else "Closed",
-                            if (s.trunkOpenStatus) WarningAmber else SuccessGreen)
+        Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
+            AnimatedVisibility(
+                visible = commandState.status != CommandStatus.IDLE,
+                enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()
+            ) { CommandStatusBanner(commandState = commandState, compact = true) }
 
-                        StatusRow(Icons.Filled.DirectionsCar, "Hood",
-                            if (s.hoodOpenStatus) "Open" else "Closed",
-                            if (s.hoodOpenStatus) WarningAmber else SuccessGreen)
-                    }
-                }
-
-                // ─── Engine ────────────────────────────────────────────────────
-                ControlSection(title = "Engine & Ignition") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatusRow(Icons.Filled.PowerSettingsNew, "Engine",
-                            if (s.engineStatus) "Running" else "Off",
-                            if (s.engineStatus) SuccessGreen else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-                        StatusRow(Icons.Filled.Key, "Ignition",
-                            if (s.ignitionOn) "On" else "Off",
-                            if (s.ignitionOn) SuccessGreen else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-                    }
-                }
-
-                // ─── Climate ───────────────────────────────────────────────────
-                ControlSection(title = "Climate") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatusRow(Icons.Filled.AcUnit, "Climate Control",
-                            if (s.airCtrlOn) "On" else "Off",
-                            if (s.airCtrlOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-                        s.airTemp?.let { temp ->
-                            StatusRow(Icons.Filled.Thermostat, "Set Temperature",
-                                apiTemperatureToPreferredLabel(temp.value, temp.unit, temperatureUnit), MaterialTheme.colorScheme.onSurface)
-                        }
-                        StatusRow(Icons.Filled.AcUnit, "Defrost",
-                            if (s.defrost) "On" else "Off",
-                            if (s.defrost) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-                        StatusRow(Icons.Filled.Waves, "Rear Defroster",
-                            if (s.sideBackWindowHeat == 1) "On" else "Off",
-                            if (s.sideBackWindowHeat == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-                        StatusRow(Icons.Filled.Straight, "Steering Wheel Heat",
-                            if (s.steerWheelHeat == 1) "On" else "Off",
-                            if (s.steerWheelHeat == 1) WarningAmber else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-                    }
-                }
-
-
-                // ─── Seat Comfort ─────────────────────────────────────────────
-                ControlSection(title = "Seat Comfort") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val seats = s.seatHeaterVentInfo
-                        if (seats != null) {
-                            StatusRow(Icons.Filled.Info, "Driver Seat", seatLevelLabel(seats.driverSeatHeatState), seatLevelColor(seats.driverSeatHeatState))
-                            StatusRow(Icons.Filled.Info, "Passenger Seat", seatLevelLabel(seats.passengerSeatHeatState), seatLevelColor(seats.passengerSeatHeatState))
-                            StatusRow(Icons.Filled.Info, "Rear Left Seat", seatLevelLabel(seats.rearLeftSeatHeatState), seatLevelColor(seats.rearLeftSeatHeatState))
-                            StatusRow(Icons.Filled.Info, "Rear Right Seat", seatLevelLabel(seats.rearRightSeatHeatState), seatLevelColor(seats.rearRightSeatHeatState))
-                        } else {
-                            StackedStatusRow(
-                                label = "Current seat state",
-                                value = "Not reported by this vehicle/status response"
-                            )
-                        }
-                        SeatCapabilityMap(seatConfigs = vehicle?.seatConfigurations?.seatConfigs.orEmpty())
-                    }
-                }
-
-                // ─── Tires ─────────────────────────────────────────────────────
-                if (s.tirePressureLamp != null || s.tirePressureStatus != null) {
-                    TireStatusSection(
-                        warning = s.tirePressureLamp,
-                        pressure = s.tirePressureStatus,
-                        timeZoneMode = timeZoneMode,
-                        timeFormat = timeFormat
+            val s = status
+            if (s == null) {
+                Column(
+                    Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+                ) {
+                    Text("No status yet", style = MaterialTheme.typography.headlineMedium)
+                    Spacer(Modifier.height(4.dp))
+                    FreshnessLine(
+                        age = age, stale = stale, loading = isLoading,
+                        emptyText = "Ask the car for its current state.",
+                        onRetry = { vehicleViewModel.refreshStatus(forceFromServer = false) }
+                    )
+                    Spacer(Modifier.height(20.dp))
+                    ActionButton(
+                        label = "Refresh from the car", icon = Icons.Filled.Refresh, primary = true,
+                        enabled = !isLoading, loading = isLoading,
+                        onClick = { vehicleViewModel.refreshStatus(true) }
                     )
                 }
+                return@Column
+            }
+            val vehicle = selectedVehicle
+            val ev = s.evStatus
 
-                // ─── EV Battery ────────────────────────────────────────────────
-                s.evStatus?.let { ev ->
-                    ControlSection(title = "EV Battery") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatusRow(Icons.Filled.BatteryFull, "Battery Level",
-                                "${ev.batteryStatus}%", MaterialTheme.colorScheme.onSurface)
-                            StatusRow(Icons.Filled.EvStation, "Charging",
-                                if (ev.batteryCharge) "Yes" else "No",
-                                if (ev.batteryCharge) ChargingGreen else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-                            StatusRow(Icons.Filled.Power, "Plug Status",
-                                ev.plugStatusLabel,
-                                if (ev.batteryPlugin > 0) ChargingGreen else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-                            if (ev.rangeKm > 0) {
-                                StatusRow(Icons.Filled.Route, "EV Range",
-                                    formatDistanceFromMiles(ev.rangeMiles, distanceUnit),
-                                    MaterialTheme.colorScheme.onSurface)
-                            }
-                        }
-                    }
+            // ── What needs attention, computed once from the same fields the groups show ──
+            val attention = buildList {
+                openingsAttention(s).forEach { (icon, text) -> add(AttentionItem(icon, text)) }
+                s.tirePressureLamp?.let { t ->
+                    if (t.frontLeft == 1) add(AttentionItem(Icons.Filled.TireRepair, "Front left tire pressure low", true))
+                    if (t.frontRight == 1) add(AttentionItem(Icons.Filled.TireRepair, "Front right tire pressure low", true))
+                    if (t.rearLeft == 1) add(AttentionItem(Icons.Filled.TireRepair, "Rear left tire pressure low", true))
+                    if (t.rearRight == 1) add(AttentionItem(Icons.Filled.TireRepair, "Rear right tire pressure low", true))
                 }
-
-                // ─── Fuel / PHEV Gas Range ─────────────────────────────────────
-                if (s.hasFuelTelemetryFor(vehicle)) {
-                    ControlSection(title = if (s.isPlugInHybridStatusFor(vehicle)) "PHEV Fuel" else "Fuel") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            s.normalizedFuelLevelPercent?.let { fuelLevel ->
-                                StatusRow(
-                                    Icons.Filled.LocalGasStation,
-                                    "Fuel Level",
-                                    "$fuelLevel%",
-                                    if (fuelLevel <= 10 || s.lowFuelLight) WarningAmber else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            if (s.fuelRangeMiles > 0.0) {
-                                StatusRow(
-                                    Icons.Filled.Route,
-                                    "Fuel Range",
-                                    formatDistanceFromMiles(s.fuelRangeMiles, distanceUnit),
-                                    MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            if (s.lowFuelLight) {
-                                StatusRow(Icons.Filled.Warning, "Low Fuel Warning", "On", WarningAmber)
-                            }
-                        }
-                    }
+                s.battery?.let { b ->
+                    val th = b.batSignalReferenceValue?.warningThreshold ?: 0
+                    if (th > 0 && b.batteryLevel <= th) add(AttentionItem(Icons.Filled.BatteryAlert, "12V battery low (${b.batteryLevel}%)", true))
                 }
+                if (ev != null && ev.batteryStatus <= 20 && !ev.batteryCharge) {
+                    add(AttentionItem(Icons.Filled.BatteryAlert, "Battery at ${ev.batteryStatus}%", ev.batteryStatus <= 10))
+                }
+                if (s.lowFuelLight) add(AttentionItem(Icons.Filled.LocalGasStation, "Low fuel", true))
+                if (s.washerFluidStatus) add(AttentionItem(Icons.Filled.WaterDrop, "Washer fluid low"))
+                if (s.smartKeyBatteryWarning) add(AttentionItem(Icons.Filled.VpnKey, "Smart key battery low"))
+            }
 
-                // ─── Additional Telemetry / Diagnostics ─────────────────────────
-                ControlSection(title = "Vehicle Telemetry") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (obdConnection == ObdConnectionState.LOGGING || obdConnection == ObdConnectionState.CONNECTED) {
-                            AssistChip(
-                                onClick = {},
-                                enabled = false,
-                                label = { Text("OBD live") },
-                                leadingIcon = { Icon(Icons.Filled.Sensors, null, Modifier.size(18.dp)) }
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 560.dp).fillMaxWidth().weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+            ) {
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    when (attention.size) {
+                        0 -> "All good"
+                        1 -> "1 thing needs attention"
+                        else -> "${attention.size} things need attention"
+                    },
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }
+                )
+                Spacer(Modifier.height(4.dp))
+                FreshnessLine(
+                    age = age, stale = stale, loading = isLoading,
+                    onRetry = { vehicleViewModel.refreshStatus(forceFromServer = false) }
+                )
+
+                if (attention.isNotEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    attention.forEach { item ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                item.icon, null,
+                                tint = if (item.severe) ErrorRed else AttentionColor,
+                                modifier = Modifier.size(22.dp)
                             )
-                            obdSnapshot.auxVoltageV?.let { v ->
-                                StatusRow(Icons.Filled.BatteryChargingFull, "12V aux (OBD)",
-                                    String.format(Locale.US, "%.1f V", v), MaterialTheme.colorScheme.primary)
-                            }
-                            obdSnapshot.tractionSohPercent?.let { soh ->
-                                StatusRow(Icons.Filled.HealthAndSafety, "Traction SOH (OBD)",
-                                    String.format(Locale.US, "%.1f%%", soh), MaterialTheme.colorScheme.primary)
-                            }
+                            Spacer(Modifier.width(14.dp))
+                            Text(item.text, style = MaterialTheme.typography.bodyLarge)
                         }
-
-                        s.battery?.let { battery ->
-                            StatusRow(Icons.Filled.BatteryFull, "12V Battery SoC",
-                                "${battery.batteryLevel}%", MaterialTheme.colorScheme.onSurface)
-                            StatusRow(Icons.Filled.Info, "12V Battery State Code",
-                                battery.batteryState.toString(), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f))
-                            StatusRow(Icons.Filled.Info, "12V Auto Cut Mode",
-                                battery.powerAutoCutMode.toString(), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f))
-                            battery.batSignalReferenceValue?.let { ref ->
-                                if (ref.warningThreshold > 0) {
-                                    StatusRow(Icons.Filled.Warning, "12V Warning Threshold",
-                                        "${ref.warningThreshold}%", WarningAmber)
-                                }
-                            }
-                        }
-
-                        s.windowOpenStatus?.let { windows ->
-                            val value = if (windows.anyOpen) {
-                                "FL ${windows.frontLeftLevel}% · FR ${windows.frontRightLevel}% · RL ${windows.rearLeftLevel}% · RR ${windows.rearRightLevel}%"
-                            } else {
-                                "Closed"
-                            }
-                            StatusRow(Icons.Filled.Info, "Window Levels", value,
-                                if (windows.anyOpen) WarningAmber else SuccessGreen)
-                        }
-
-                        StatusRow(Icons.Filled.Info, "Washer Fluid",
-                            if (s.washerFluidStatus) "Warning" else "OK",
-                            if (s.washerFluidStatus) WarningAmber else SuccessGreen)
-                        StatusRow(Icons.Filled.Info, "Smart Key Battery",
-                            if (s.smartKeyBatteryWarning) "Warning" else "OK",
-                            if (s.smartKeyBatteryWarning) WarningAmber else SuccessGreen)
-
                     }
                 }
 
+                if (isIoniq5Render(vehicle)) {
+                    Spacer(Modifier.height(24.dp))
+                    TopDownCar(vehicle = vehicle, status = s, temperatureUnit = temperatureUnit)
+                }
+                Spacer(Modifier.height(if (isIoniq5Render(vehicle)) 24.dp else 28.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+                // ── Doors & windows ──
+                val openCount = listOfNotNull(
+                    s.doorOpenStatus?.let { d -> listOf(d.frontLeft, d.frontRight, d.backLeft, d.backRight).count { it == 1 } },
+                    if (s.trunkOpenStatus) 1 else 0, if (s.hoodOpenStatus) 1 else 0,
+                    if (s.windowOpenStatus?.anyOpen == true) 1 else 0
+                ).sum()
+                StatusGroup(
+                    id = "doors", title = "Doors & windows",
+                    summary = (if (s.doorsLocked) "Locked" else "Unlocked") + " · " + if (openCount == 0) "all closed" else "$openCount open",
+                    startExpanded = openCount > 0,
+                    tone = if (openCount > 0 || !s.doorsLocked) 1 else 0
+                ) {
+                    StatusRow(Icons.Filled.Lock, "Door locks", if (s.doorsLocked) "Locked" else "Unlocked", if (s.doorsLocked) MaterialTheme.colorScheme.onSurfaceVariant else AttentionColor)
+                    s.doorOpenStatus?.let { d ->
+                        StatusRow(Icons.Filled.DoorFront, "Front left door", openClosed(d.frontLeft == 1), openClosedColor(d.frontLeft == 1))
+                        StatusRow(Icons.Filled.DoorFront, "Front right door", openClosed(d.frontRight == 1), openClosedColor(d.frontRight == 1))
+                        StatusRow(Icons.Filled.DoorBack, "Rear left door", openClosed(d.backLeft == 1), openClosedColor(d.backLeft == 1))
+                        StatusRow(Icons.Filled.DoorBack, "Rear right door", openClosed(d.backRight == 1), openClosedColor(d.backRight == 1))
+                    }
+                    StatusRow(Icons.Filled.Inventory2, "Trunk", openClosed(s.trunkOpenStatus), openClosedColor(s.trunkOpenStatus))
+                    StatusRow(Icons.Filled.DirectionsCar, "Hood", openClosed(s.hoodOpenStatus), openClosedColor(s.hoodOpenStatus))
+                    s.windowOpenStatus?.let { w ->
+                        StatusRow(
+                            Icons.Filled.Window, "Window levels",
+                            if (w.anyOpen) "FL ${w.frontLeftLevel}% · FR ${w.frontRightLevel}% · RL ${w.rearLeftLevel}% · RR ${w.rearRightLevel}%" else "Closed",
+                            openClosedColor(w.anyOpen)
+                        )
+                    }
+                }
+
+                // ── Tires ──
+                if (s.tirePressureLamp != null || s.tirePressureStatus != null) {
+                    val warn = s.tirePressureLamp
+                    val psi = s.tirePressureStatus
+                    val lowCount = listOf(warn?.frontLeft, warn?.frontRight, warn?.rearLeft, warn?.rearRight).count { it == 1 }
+                    val psiValues = listOfNotNull(psi?.frontLeftPsi, psi?.frontRightPsi, psi?.rearLeftPsi, psi?.rearRightPsi).filter { it > 0 }
+                    StatusGroup(
+                        id = "tires", title = "Tires",
+                        summary = (if (lowCount == 0) "OK" else "$lowCount low") +
+                            (if (psiValues.isNotEmpty()) " · ${psiValues.min()}–${psiValues.max()} PSI" else ""),
+                        startExpanded = lowCount > 0,
+                        tone = if (lowCount > 0) 2 else 0
+                    ) {
+                        latestTireReadingTime(psi)?.let { StatusRow(Icons.Filled.Schedule, "Last read", formatHyundaiTimestamp(it, timeZoneMode, timeFormat), MaterialTheme.colorScheme.onSurfaceVariant) }
+                        tireRow("Front left", warn?.frontLeft, psi?.frontLeftPsi)
+                        tireRow("Front right", warn?.frontRight, psi?.frontRightPsi)
+                        tireRow("Rear left", warn?.rearLeft, psi?.rearLeftPsi)
+                        tireRow("Rear right", warn?.rearRight, psi?.rearRightPsi)
+                    }
+                }
+
+                // ── Battery & charging ──
+                if (ev != null) {
+                    StatusGroup(
+                        id = "battery", title = "Battery & charging",
+                        summary = "${ev.batteryStatus}%" + (if (ev.rangeKm > 0) " · ${formatDistanceFromMiles(ev.rangeMiles, distanceUnit)}" else "") +
+                            " · " + if (ev.batteryCharge) "Charging" else "Not charging",
+                        tone = if (ev.batteryStatus <= 10 && !ev.batteryCharge) 2 else if (ev.batteryStatus <= 20 && !ev.batteryCharge) 1 else 0
+                    ) {
+                        StatusRow(Icons.Filled.BatteryFull, "Battery level", "${ev.batteryStatus}%", MaterialTheme.colorScheme.onSurfaceVariant)
+                        StatusRow(Icons.Filled.EvStation, "Charging", if (ev.batteryCharge) "Yes" else "No", if (ev.batteryCharge) ChargingGreen else MaterialTheme.colorScheme.onSurfaceVariant)
+                        StatusRow(Icons.Filled.Power, "Plug status", ev.plugStatusLabel, MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (ev.rangeKm > 0) StatusRow(Icons.Filled.Route, "EV range", formatDistanceFromMiles(ev.rangeMiles, distanceUnit), MaterialTheme.colorScheme.onSurfaceVariant)
+                        StatusRow(Icons.Filled.MeetingRoom, "Charge port door", chargePortDoorLabel(ev.chargePortDoorOpen), MaterialTheme.colorScheme.onSurfaceVariant)
+                        StatusRow(Icons.Filled.DeviceThermostat, "Battery preconditioning", if (ev.batteryPrecondition) "Active" else "Inactive", MaterialTheme.colorScheme.onSurfaceVariant)
+                        val v2l = ev.batteryDisCharge || ev.batteryDisChargePlugin > 0
+                        StatusRow(Icons.Filled.PowerInput, "V2L / discharge", if (v2l) "Active" else "Inactive", MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (ev.dischargingLimit > 0) StatusRow(Icons.Filled.Tune, "Discharge limit", "${ev.dischargingLimit}%", MaterialTheme.colorScheme.onSurfaceVariant)
+                        val scheduledWindow = ev.reservChargeInfos?.chargeWindow
+                        val offPeakWindow = ev.reservChargeInfos?.offPeakPowerInfo?.offPeakPowerTime1
+                        scheduledWindow?.let { w -> StatusRow(Icons.Filled.Schedule, "Scheduled charge", "${formatScheduleTime(w.start?.time)} → ${formatScheduleTime(w.end?.time)}", MaterialTheme.colorScheme.onSurfaceVariant) }
+                        offPeakWindow?.let { o -> StatusRow(Icons.Filled.Schedule, "Off-peak window", "${formatScheduleTime(o.startTime)} → ${formatScheduleTime(o.endTime)}", MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                }
+
+                // ── Fuel ──
+                if (s.hasFuelTelemetryFor(vehicle)) {
+                    StatusGroup(
+                        id = "fuel", title = if (s.isPlugInHybridStatusFor(vehicle)) "Fuel (plug-in hybrid)" else "Fuel",
+                        summary = listOfNotNull(
+                            s.normalizedFuelLevelPercent?.let { "$it%" },
+                            s.fuelRangeMiles.takeIf { it > 0.0 }?.let { formatDistanceFromMiles(it, distanceUnit) }
+                        ).joinToString(" · ").ifBlank { "Reported" },
+                        startExpanded = s.lowFuelLight,
+                        tone = if (s.lowFuelLight) 2 else 0
+                    ) {
+                        s.normalizedFuelLevelPercent?.let { f ->
+                            StatusRow(Icons.Filled.LocalGasStation, "Fuel level", "$f%", if (f <= 10 || s.lowFuelLight) AttentionColor else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (s.fuelRangeMiles > 0.0) StatusRow(Icons.Filled.Route, "Fuel range", formatDistanceFromMiles(s.fuelRangeMiles, distanceUnit), MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (s.lowFuelLight) StatusRow(Icons.Filled.Warning, "Low fuel warning", "On", AttentionColor)
+                    }
+                }
+
+                // ── Climate & seats ──
+                StatusGroup(
+                    id = "climate", title = "Climate & seats",
+                    summary = if (s.airCtrlOn) "On" + (s.airTemp?.let { " · " + apiTemperatureToPreferredLabel(it.value, it.unit, temperatureUnit) } ?: "") else "Off"
+                ) {
+                    StatusRow(Icons.Filled.AcUnit, "Climate control", onOff(s.airCtrlOn), onOffColor(s.airCtrlOn))
+                    s.airTemp?.let { t -> StatusRow(Icons.Filled.Thermostat, "Set temperature", apiTemperatureToPreferredLabel(t.value, t.unit, temperatureUnit), MaterialTheme.colorScheme.onSurfaceVariant) }
+                    StatusRow(Icons.Filled.AcUnit, "Defrost", onOff(s.defrost), onOffColor(s.defrost))
+                    StatusRow(Icons.Filled.Waves, "Rear defroster", onOff(s.sideBackWindowHeat == 1), onOffColor(s.sideBackWindowHeat == 1))
+                    StatusRow(SteeringWheelIcon, "Steering wheel heat", onOff(s.steerWheelHeat == 1), if (s.steerWheelHeat == 1) HeatColor else MaterialTheme.colorScheme.onSurfaceVariant)
+                    val seats = s.seatHeaterVentInfo
+                    val configs = vehicle?.seatConfigurations?.seatConfigs.orEmpty()
+                    val seatList = listOf(
+                        Triple("Driver", seats?.driverSeatHeatState, configs.seatConfigFor("1", "D", "DRIVER", "FRONT_LEFT", "FRONTLEFT", "FL")),
+                        Triple("Passenger", seats?.passengerSeatHeatState, configs.seatConfigFor("2", "P", "PASSENGER", "FRONT_RIGHT", "FRONTRIGHT", "FR", "ASSISTANT")),
+                        Triple("Rear left", seats?.rearLeftSeatHeatState, configs.seatConfigFor("3", "RL", "REAR_LEFT", "REARLEFT", "BACK_LEFT", "BACKLEFT", "LEFT_REAR", "LEFTREAR")),
+                        Triple("Rear right", seats?.rearRightSeatHeatState, configs.seatConfigFor("4", "RR", "REAR_RIGHT", "REARRIGHT", "BACK_RIGHT", "BACKRIGHT", "RIGHT_REAR", "RIGHTREAR"))
+                    )
+                    if (seats == null) StatusRow(Icons.Filled.AirlineSeatReclineNormal, "Seat state", "Not reported", MaterialTheme.colorScheme.onSurfaceVariant)
+                    seatList.forEach { (name, level, cfg) ->
+                        if (level != null) StatusRow(Icons.Filled.AirlineSeatReclineNormal, "$name seat", seatLevelLabel(level), seatLevelColor(level))
+                        StatusRow(Icons.Filled.AirlineSeatReclineNormal, "$name seat supports", seatSupportLabel(cfg), MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    s.evStatus?.reservChargeInfos?.let { reserv ->
+                        val fatc = reserv.reservChargeInfo?.detail?.reservFatcSet ?: reserv.reserveChargeInfo2?.detail?.reservFatcSet
+                        if (fatc != null) {
+                            StatusRow(Icons.Filled.Schedule, "Scheduled climate", onOff(fatc.airCtrl > 0), onOffColor(fatc.airCtrl > 0))
+                            StatusRow(Icons.Filled.AcUnit, "Scheduled defrost", onOff(fatc.defrost), onOffColor(fatc.defrost))
+                            fatc.airTemp?.let { t -> StatusRow(Icons.Filled.Thermostat, "Scheduled temperature", t.value.ifBlank { "OFF" }, MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                    }
+                }
+
+                // ── The vehicle itself ──
+                StatusGroup(
+                    id = "vehicle", title = "Vehicle",
+                    summary = (if (s.engineStatus) "Engine running" else "Engine off") +
+                        if (s.totalMileage > 0) " · ${formatOdometerFromMiles(s.totalMileage, distanceUnit)}" else "",
+                    tone = if (s.washerFluidStatus || s.smartKeyBatteryWarning || (s.battery?.let { b -> (b.batSignalReferenceValue?.warningThreshold ?: 0).let { th -> th > 0 && b.batteryLevel <= th } } == true)) 1 else 0
+                ) {
+                    StatusRow(Icons.Filled.PowerSettingsNew, "Engine", if (s.engineStatus) "Running" else "Off", MaterialTheme.colorScheme.onSurfaceVariant)
+                    StatusRow(Icons.Filled.Key, "Ignition", onOff(s.ignitionOn), onOffColor(s.ignitionOn))
+                    if (s.totalMileage > 0) {
+                        StatusRow(Icons.Filled.Speed, "Odometer", formatOdometerFromMiles(s.totalMileage, distanceUnit), MaterialTheme.colorScheme.onSurfaceVariant)
+                        vehicle?.odometerUpdateDate?.takeIf { it.isNotBlank() }?.let { StatusRow(Icons.Filled.Schedule, "Odometer last read", formatOdometerTimestamp(it, timeZoneMode, timeFormat), MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                    if (obdConnection == ObdConnectionState.LOGGING || obdConnection == ObdConnectionState.CONNECTED) {
+                        obdSnapshot.auxVoltageV?.let { StatusRow(Icons.Filled.BatteryStd, "12V aux (OBD live)", String.format(Locale.US, "%.1f V", it), MaterialTheme.colorScheme.onSurface) }
+                        obdSnapshot.tractionSohPercent?.let { StatusRow(Icons.Filled.HealthAndSafety, "Traction SOH (OBD live)", String.format(Locale.US, "%.1f%%", it), MaterialTheme.colorScheme.onSurface) }
+                    }
+                    s.battery?.let { b ->
+                        StatusRow(Icons.Filled.BatteryStd, "12V battery", "${b.batteryLevel}%", MaterialTheme.colorScheme.onSurfaceVariant)
+                        b.batSignalReferenceValue?.let { r -> if (r.warningThreshold > 0) StatusRow(Icons.Filled.BatteryAlert, "12V warning threshold", "${r.warningThreshold}%", MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                    StatusRow(Icons.Filled.WaterDrop, "Washer fluid", if (s.washerFluidStatus) "Low" else "OK", if (s.washerFluidStatus) AttentionColor else MaterialTheme.colorScheme.onSurfaceVariant)
+                    StatusRow(Icons.Filled.VpnKey, "Smart key battery", if (s.smartKeyBatteryWarning) "Low" else "OK", if (s.smartKeyBatteryWarning) AttentionColor else MaterialTheme.colorScheme.onSurfaceVariant)
+                    s.lampWireStatus?.let { l ->
+                        StatusRow(Icons.Filled.Highlight, "Head lamps", onOff(l.headLamp?.active == true), MaterialTheme.colorScheme.onSurfaceVariant)
+                        StatusRow(Icons.Filled.StopCircle, "Brake lamps", onOff(l.stopLamp?.active == true), MaterialTheme.colorScheme.onSurfaceVariant)
+                        StatusRow(Icons.Filled.SwapHoriz, "Turn signals", onOff(l.turnSignalLamp?.active == true), MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+
+                // ── About this car ──
                 vehicle?.let { v ->
-                    ControlSection(title = "Vehicle Metadata") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatusRow(Icons.Filled.Info, "Model", listOf(v.modelYear, v.modelName.ifBlank { v.modelCode }, v.hmaModel).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Not reported" }, MaterialTheme.colorScheme.onSurface)
-                            StatusRow(Icons.Filled.Info, "Exterior", listOf(v.colorName, v.sapColorCode).filter { it.isNotBlank() }.joinToString(" / ").ifBlank { "Not reported" }, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f))
-                            StatusRow(Icons.Filled.Info, "Interior", v.interiorColor.ifBlank { "Not reported" }, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f))
-                            StatusRow(Icons.Filled.Info, "Head Unit", v.accessoryCode.ifBlank { "Not reported" }, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f))
-                            StatusRow(Icons.Filled.Info, "Map Provider", v.mapProvider.ifBlank { "Not reported" }, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f))
-                            StatusRow(Icons.Filled.Info, "Generation", v.generation.ifBlank { "Not reported" }, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f))
-                            StatusRow(Icons.Filled.Info, "Enrollment", v.bluelinkEnrollmentStatus.ifBlank { v.enrollmentStatus.ifBlank { "Not reported" } }, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f))
-                            v.additionalDetails?.vehicleModemType?.takeIf { it.isNotBlank() }?.let { modem ->
-                                StackedStatusRow("Modem", modem)
-                            }
-                        }
-                    }
-
-                    v.additionalDetails?.let { details ->
-                        ControlSection(title = "Vehicle Capabilities") {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                DigitalKeyStatusRow(
-                                    value = "Capable ${yesNoShort(details.digitalKeyCapable)} · Enrolled ${yesNoShort(details.digitalKeyEnrolled)}",
-                                    valueColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
-                                )
-                                StatusRow(Icons.Filled.Info, "V2L", yesNo(details.v2lOption), capabilityColor(details.v2lOption))
-                                StatusRow(Icons.Filled.Info, "Wi-Fi Hotspot", yesNo(details.wifiHotspotCapable), capabilityColor(details.wifiHotspotCapable))
-                                StatusRow(Icons.Filled.Info, "Battery Preconditioning", capabilityOption(details.batteryPreconditioningOption), capabilityColor(details.batteryPreconditioningOption))
-                                StatusRow(Icons.Filled.Info, "Charge Port Door", yesNo(details.chargePortDoorOption), capabilityColor(details.chargePortDoorOption))
-                                StatusRow(Icons.Filled.Info, "Frunk", yesNo(details.frunkOption), capabilityColor(details.frunkOption))
-                                StatusRow(Icons.Filled.Info, "NACS Eligible", yesNo(details.nacsEligible), capabilityColor(details.nacsEligible))
-                                StatusRow(Icons.Filled.Info, "Valet Activation", yesNo(details.valetActivateCapable), capabilityColor(details.valetActivateCapable))
-                                StatusRow(Icons.Filled.Info, "Map OTA", yesNo(details.mapOtaPackage), capabilityColor(details.mapOtaPackage))
-                                StatusRow(Icons.Filled.Info, "EV Trip", yesNo(details.evTripCapable), capabilityColor(details.evTripCapable))
-                                if (details.targetSocLevelMax > 0) {
-                                    StatusRow(Icons.Filled.BatteryFull, "Max Charge Target", "${details.targetSocLevelMax}%", MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f))
-                                }
-                            }
-                        }
-                    }
-
-                    if (v.packageDetails.isNotEmpty()) {
-                        ControlSection(title = "Subscriptions & Packages") {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                v.packageDetails.forEach { pkg ->
-                                    val name = pkg.displayCategory.substringBefore("||").ifBlank { pkg.packageType.ifBlank { "Package" } }
-                                    val status = listOf(pkg.subscriptionType, formatHyundaiDate(pkg.renewalDate).takeIf { it.isNotBlank() }?.let { "until $it" }.orEmpty())
-                                        .filter { it.isNotBlank() }
-                                        .joinToString(" · ")
-                                        .ifBlank { "Not reported" }
-                                    StackedStatusRow(name, status)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                s.evStatus?.reservChargeInfos?.let { reserv ->
-                    val fatc = reserv.reservChargeInfo?.detail?.reservFatcSet ?: reserv.reserveChargeInfo2?.detail?.reservFatcSet
-                    if (fatc != null) {
-                        ControlSection(title = "Scheduled Climate") {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                StatusRow(Icons.Filled.Info, "Reserved Climate", if (fatc.airCtrl > 0) "On" else "Off", if (fatc.airCtrl > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-                                StatusRow(Icons.Filled.AcUnit, "Reserved Defrost", if (fatc.defrost) "On" else "Off", if (fatc.defrost) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-                                fatc.airTemp?.let { temp ->
-                                    StatusRow(Icons.Filled.Thermostat, "Reserved Temp", temp.value.ifBlank { "OFF" }, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                ControlSection(title = "Service Diagnostics") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatusRow(Icons.Filled.Info, "Status Refresh", if (isLoading) "Refreshing" else "Loaded", if (isLoading) MaterialTheme.colorScheme.primary else SuccessGreen)
-                        statusError?.let { err ->
-                            StackedStatusRow("Last status error", err)
-                        }
-                        StatusRow(Icons.Filled.Info, "Last Command", commandState.status.name.lowercase().replaceFirstChar { it.uppercase() }, commandStatusColor(commandState.status.name))
-                        if (commandState.message.isNotBlank()) {
-                            StackedStatusRow("Command message", commandState.message)
-                        }
-                    }
-                }
-
-                s.evStatus?.let { ev ->
-                    ControlSection(
-                        title = "EV Details",
-                        modifier = Modifier.fillMaxWidth()
+                    val dim = MaterialTheme.colorScheme.onSurfaceVariant
+                    StatusGroup(
+                        id = "about", title = "About this car",
+                        summary = listOf(v.modelYear, v.modelName.ifBlank { v.modelCode }).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Model, features, subscriptions" }
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatusRow(Icons.Filled.Power, "Charge Port Door",
-                                chargePortDoorLabel(ev.chargePortDoorOpen), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f))
-                            StatusRow(Icons.Filled.Info, "Battery Preconditioning",
-                                if (ev.batteryPrecondition) "Active" else "Inactive",
-                                if (ev.batteryPrecondition) ChargingGreen else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-                            StatusRow(Icons.Filled.Power, "V2L / Discharge",
-                                if (ev.batteryDisCharge || ev.batteryDisChargePlugin > 0) "Active" else "Inactive",
-                                if (ev.batteryDisCharge || ev.batteryDisChargePlugin > 0) ChargingGreen else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-                            if (ev.dischargingLimit > 0) {
-                                StatusRow(Icons.Filled.BatteryFull, "Discharge Limit",
-                                    "${ev.dischargingLimit}%", MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f))
-                            }
+                        StatusRow(Icons.Filled.DirectionsCar, "Model", listOf(v.modelYear, v.modelName.ifBlank { v.modelCode }, v.hmaModel).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Not reported" }, dim)
+                        StatusRow(Icons.Filled.Palette, "Exterior", listOf(v.colorName, v.sapColorCode).filter { it.isNotBlank() }.joinToString(" / ").ifBlank { "Not reported" }, dim)
+                        StatusRow(Icons.Filled.EventSeat, "Interior", v.interiorColor.ifBlank { "Not reported" }, dim)
+                        StatusRow(Icons.Filled.Dashboard, "Head unit", v.accessoryCode.ifBlank { "Not reported" }, dim)
+                        StatusRow(Icons.Filled.Map, "Map provider", v.mapProvider.ifBlank { "Not reported" }, dim)
+                        StatusRow(Icons.Filled.Tag, "Generation", v.generation.ifBlank { "Not reported" }, dim)
+                        StatusRow(Icons.Filled.VerifiedUser, "Enrollment", v.bluelinkEnrollmentStatus.ifBlank { v.enrollmentStatus.ifBlank { "Not reported" } }, dim)
+                        v.additionalDetails?.vehicleModemType?.takeIf { it.isNotBlank() }?.let { StatusRow(Icons.Filled.SettingsInputAntenna, "Modem", it, dim) }
+                        v.additionalDetails?.let { d ->
+                            StatusRow(Icons.Filled.Key, "Digital key", "Capable ${yesNoShort(d.digitalKeyCapable)} · Enrolled ${yesNoShort(d.digitalKeyEnrolled)}", dim)
+                            StatusRow(Icons.Filled.PowerInput, "V2L", yesNo(d.v2lOption), capabilityColor(d.v2lOption))
+                            StatusRow(Icons.Filled.Wifi, "Wi-Fi hotspot", yesNo(d.wifiHotspotCapable), capabilityColor(d.wifiHotspotCapable))
+                            StatusRow(Icons.Filled.DeviceThermostat, "Battery preconditioning", capabilityOption(d.batteryPreconditioningOption), capabilityColor(d.batteryPreconditioningOption))
+                            StatusRow(Icons.Filled.MeetingRoom, "Charge port door", yesNo(d.chargePortDoorOption), capabilityColor(d.chargePortDoorOption))
+                            StatusRow(Icons.Filled.Inventory2, "Frunk", yesNo(d.frunkOption), capabilityColor(d.frunkOption))
+                            StatusRow(Icons.Filled.EvStation, "NACS eligible", yesNo(d.nacsEligible), capabilityColor(d.nacsEligible))
+                            StatusRow(Icons.Filled.Person, "Valet activation", yesNo(d.valetActivateCapable), capabilityColor(d.valetActivateCapable))
+                            StatusRow(Icons.Filled.SystemUpdate, "Map OTA", yesNo(d.mapOtaPackage), capabilityColor(d.mapOtaPackage))
+                            StatusRow(Icons.Filled.Route, "EV trip", yesNo(d.evTripCapable), capabilityColor(d.evTripCapable))
+                            if (d.targetSocLevelMax > 0) StatusRow(Icons.Filled.BatteryChargingFull, "Max charge target", "${d.targetSocLevelMax}%", dim)
                         }
-                    }
-
-                    val scheduledWindow = ev.reservChargeInfos?.chargeWindow
-                    val offPeakWindow = ev.reservChargeInfos?.offPeakPowerInfo?.offPeakPowerTime1
-                    if (scheduledWindow != null || offPeakWindow != null) {
-                        ControlSection(
-                                title = "Charging Schedule",
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                scheduledWindow?.let { window ->
-                                    StackedStatusRow(
-                                        label = "Scheduled charge",
-                                        value = "${formatScheduleTime(window.start?.time)} → ${formatScheduleTime(window.end?.time)}"
-                                    )
-                                }
-                                offPeakWindow?.let { offPeak ->
-                                    StackedStatusRow(
-                                        label = "Off-peak window",
-                                        value = "${formatScheduleTime(offPeak.startTime)} → ${formatScheduleTime(offPeak.endTime)}"
-                                    )
-                                }
-                            }
+                        v.packageDetails.forEach { pkg ->
+                            val name = pkg.displayCategory.substringBefore("||").ifBlank { pkg.packageType.ifBlank { "Package" } }
+                            val st = listOf(pkg.subscriptionType, formatHyundaiDate(pkg.renewalDate).takeIf { it.isNotBlank() }?.let { "until $it" }.orEmpty())
+                                .filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Not reported" }
+                            StatusRow(Icons.Filled.CardMembership, name, st, dim)
                         }
                     }
                 }
 
-                s.lampWireStatus?.let { lamps ->
-                    ControlSection(
-                        title = "Lamp Diagnostics",
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatusRow(Icons.Filled.Info, "Head lamps", onOff(lamps.headLamp?.active == true), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f))
-                            StatusRow(Icons.Filled.Info, "Brake lamps", onOff(lamps.stopLamp?.active == true), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f))
-                            StatusRow(Icons.Filled.Info, "Turn signals", onOff(lamps.turnSignalLamp?.active == true), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f))
+                // ── Diagnostics: what the app and the API last said ──
+                StatusGroup(
+                    id = "diag", title = "Diagnostics",
+                    summary = if (statusError != null) "Last refresh failed" else "Last refresh ok",
+                    tone = if (statusError != null) 2 else 0
+                ) {
+                    val dim = MaterialTheme.colorScheme.onSurfaceVariant
+                    StatusRow(Icons.Filled.Sync, "Status refresh", if (isLoading) "Refreshing" else "Loaded", dim)
+                    statusError?.let { StatusRow(Icons.Filled.ErrorOutline, "Last status error", it, ErrorRed) }
+                    StatusRow(Icons.Filled.History, "Last command", commandState.status.name.lowercase().replaceFirstChar { it.uppercase() }, commandStatusColor(commandState.status.name))
+                    if (commandState.message.isNotBlank()) StatusRow(Icons.Filled.ChatBubbleOutline, "Command message", commandState.message, dim)
+                    s.battery?.let { b ->
+                        StatusRow(Icons.Filled.Tag, "12V battery state code", b.batteryState.toString(), dim)
+                        StatusRow(Icons.Filled.Tune, "12V auto cut mode", b.powerAutoCutMode.toString(), dim)
+                    }
+                    s.location?.coord?.let { c ->
+                        if (c.lat != 0.0 || c.lon != 0.0) {
+                            StatusRow(Icons.Filled.Place, "Latitude", c.lat.toString(), dim)
+                            StatusRow(Icons.Filled.Place, "Longitude", c.lon.toString(), dim)
+                            if (s.location.heading != 0) StatusRow(Icons.Filled.Explore, "Heading", "${s.location.heading}°", dim)
                         }
                     }
                 }
-
-                // ─── Location ──────────────────────────────────────────────────
-                s.location?.coord?.let { coord ->
-                    if (coord.lat != 0.0 || coord.lon != 0.0) {
-                        ControlSection(title = "Location") {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                StatusRow(Icons.Filled.Place, "Latitude", coord.lat.toString(), MaterialTheme.colorScheme.onSurface)
-                                StatusRow(Icons.Filled.Place, "Longitude", coord.lon.toString(), MaterialTheme.colorScheme.onSurface)
-                                if (s.location.heading != 0) {
-                                    StatusRow(Icons.Filled.Explore, "Heading", "${s.location.heading}°", MaterialTheme.colorScheme.onSurface)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // ─── Odometer ──────────────────────────────────────────────────
-                if (s.totalMileage > 0) {
-                    ControlSection(title = "Odometer") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatusRow(Icons.Filled.Speed, "Total Mileage",
-                                formatOdometerFromMiles(s.totalMileage, distanceUnit), MaterialTheme.colorScheme.onSurface)
-                            vehicle?.odometerUpdateDate?.takeIf { it.isNotBlank() }?.let { updated ->
-                                OdometerUpdatedRow(formatOdometerTimestamp(updated, timeZoneMode, timeFormat))
-                            }
-                        }
-                    }
-                }
+                Spacer(Modifier.height(32.dp))
             }
         }
+    }
+}
+
+private fun openClosed(open: Boolean) = if (open) "Open" else "Closed"
+
+@Composable
+private fun openClosedColor(open: Boolean): Color = if (open) AttentionColor else MaterialTheme.colorScheme.onSurfaceVariant
+
+@Composable
+private fun onOffColor(on: Boolean): Color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+
+private fun seatSupportLabel(cfg: SeatConfig?): String {
+    val heat = cfg.heatSupportState()
+    val vent = cfg.ventSupportState()
+    return when {
+        heat == SupportState.SUPPORTED && vent == SupportState.SUPPORTED -> "Heat · Vent"
+        heat == SupportState.SUPPORTED -> "Heat"
+        vent == SupportState.SUPPORTED -> "Vent"
+        heat == SupportState.NOT_REPORTED && vent == SupportState.NOT_REPORTED -> "Not reported"
+        else -> "Neither"
+    }
+}
+
+@Composable
+private fun ColumnScope.tireRow(label: String, warningCode: Int?, psi: Int?) {
+    val low = warningCode == 1
+    val pressure = psi?.takeIf { it > 0 }?.let { "$it PSI" } ?: "No pressure reading"
+    StatusRow(Icons.Filled.TireRepair, "$label tire", (if (low) "Low · " else "") + pressure, if (low) ErrorRed else MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** A collapsible flat list: title and a one-line summary always visible, rows on demand. */
+@Composable
+private fun StatusGroup(
+    id: String,
+    title: String,
+    summary: String,
+    startExpanded: Boolean = false,
+    tone: Int = 0, // 0 fine, 1 needs attention, 2 fault
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var expanded by rememberSaveable(id) { mutableStateOf(startExpanded) }
+    Column(Modifier.fillMaxWidth().animateContentSize()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                .clickable(role = Role.Button, onClickLabel = if (expanded) "Collapse $title" else "Expand $title") { expanded = !expanded }
+                .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                val toneColor = when (tone) { 2 -> ErrorRed; 1 -> AttentionColor; else -> MaterialTheme.colorScheme.onSurfaceVariant }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (tone > 0) {
+                        Icon(Icons.Filled.Warning, null, tint = toneColor, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(summary, style = MaterialTheme.typography.bodyMedium, color = toneColor)
+                }
+            }
+            Icon(
+                Icons.Filled.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.rotate(if (expanded) 180f else 0f)
+            )
+        }
+        if (expanded) {
+            Column(Modifier.padding(bottom = 8.dp), content = content)
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+fun StatusRow(icon: ImageVector, label: String, value: String, valueColor: Color) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+        val signal = valueColor == AttentionColor || valueColor == ErrorRed || valueColor == ChargingGreen || valueColor == HeatColor || valueColor == VentColor
+        Icon(icon, null, tint = if (signal) valueColor else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp).size(20.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        Text(value, style = MaterialTheme.typography.bodyLarge, color = valueColor, textAlign = TextAlign.End, modifier = Modifier.weight(1.2f))
     }
 }
 
@@ -583,196 +601,6 @@ private fun formatScheduleTime(time: com.bluedeck.data.models.ScheduleTime?): St
     return String.format(java.util.Locale.US, "%d:%02d %s", displayHour, minute, suffix)
 }
 
-@Composable
-private fun SeatCapabilityMap(seatConfigs: List<SeatConfig>) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "Seat capabilities",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                "Reported if available",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f)
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f))
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SeatCapabilityTile(
-                    label = "Driver",
-                    seatConfig = seatConfigs.seatConfigFor("1", "D", "DRIVER", "FRONT_LEFT", "FRONTLEFT", "FL"),
-                    modifier = Modifier.weight(1f)
-                )
-                SeatCapabilityTile(
-                    label = "Passenger",
-                    seatConfig = seatConfigs.seatConfigFor("2", "P", "PASSENGER", "FRONT_RIGHT", "FRONTRIGHT", "FR", "ASSISTANT"),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SeatCapabilityTile(
-                    label = "Rear Left",
-                    seatConfig = seatConfigs.seatConfigFor("3", "RL", "REAR_LEFT", "REARLEFT", "BACK_LEFT", "BACKLEFT", "LEFT_REAR", "LEFTREAR"),
-                    modifier = Modifier.weight(1f)
-                )
-                SeatCapabilityTile(
-                    label = "Rear Right",
-                    seatConfig = seatConfigs.seatConfigFor("4", "RR", "REAR_RIGHT", "REARRIGHT", "BACK_RIGHT", "BACKRIGHT", "RIGHT_REAR", "RIGHTREAR"),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
-
-
-@Composable
-private fun SeatCapabilityTile(
-    label: String,
-    seatConfig: SeatConfig?,
-    modifier: Modifier = Modifier
-) {
-    val heatState = seatConfig.heatSupportState()
-    val ventState = seatConfig.ventSupportState()
-    val anySupported = heatState == SupportState.SUPPORTED || ventState == SupportState.SUPPORTED
-    val tileAccent = MaterialTheme.colorScheme.primary
-
-    Surface(
-        modifier = modifier.height(98.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = tileAccent.copy(alpha = if (anySupported) 0.08f else 0.045f),
-        border = BorderStroke(1.dp, tileAccent.copy(alpha = 0.55f))
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.AirlineSeatReclineNormal,
-                contentDescription = null,
-                tint = tileAccent.copy(alpha = if (anySupported) 0.90f else 0.48f),
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(5.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                CapabilityPill(
-                    supportedLabel = "Heat",
-                    unsupportedLabel = "No heat",
-                    unknownLabel = "Heat ?",
-                    state = heatState,
-                    supportedColor = SeatHeatOrange,
-                    icon = Icons.Filled.Whatshot
-                )
-                CapabilityPill(
-                    supportedLabel = "Vent",
-                    unsupportedLabel = "No vent",
-                    unknownLabel = "Vent ?",
-                    state = ventState,
-                    supportedColor = SeatVentBlue,
-                    icon = Icons.Filled.AcUnit
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CapabilityPill(
-    supportedLabel: String,
-    unsupportedLabel: String,
-    unknownLabel: String,
-    state: SupportState,
-    supportedColor: Color,
-    icon: ImageVector
-) {
-    val tint = when (state) {
-        SupportState.SUPPORTED -> supportedColor
-        SupportState.NOT_SUPPORTED -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.46f)
-        SupportState.NOT_REPORTED -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f)
-    }
-    val label = when (state) {
-        SupportState.SUPPORTED -> supportedLabel
-        SupportState.NOT_SUPPORTED -> unsupportedLabel
-        SupportState.NOT_REPORTED -> unknownLabel
-    }
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = tint.copy(alpha = when (state) {
-            SupportState.SUPPORTED -> 0.18f
-            SupportState.NOT_SUPPORTED -> 0.07f
-            SupportState.NOT_REPORTED -> 0.05f
-        }),
-        border = BorderStroke(1.dp, tint.copy(alpha = if (state == SupportState.SUPPORTED) 0.52f else 0.16f))
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(11.dp))
-            Text(
-                label,
-                style = MaterialTheme.typography.labelSmall,
-                color = tint,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-private fun StackedStatusRow(label: String, value: String) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-        )
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
-            fontWeight = FontWeight.Medium
-        )
-    }
-}
-
-
 private fun String?.isSupportedFlag(): Boolean = toSupportState() == SupportState.SUPPORTED
 
 private fun yesNo(raw: String): String = when (raw.trim().uppercase()) {
@@ -791,12 +619,11 @@ private fun yesNoShort(raw: String): String = when (raw.trim().uppercase()) {
 
 private fun capabilityOption(raw: String): String = raw.ifBlank { "Not reported" }
 
+@Composable
 private fun capabilityColor(raw: String): Color = when (raw.trim().uppercase()) {
-    "Y", "YES", "TRUE", "1", "2" -> SuccessGreen
-    "N", "NO", "FALSE", "0" -> Color(0xFFD0D6E0).copy(alpha = 0.5f)
-    else -> Color(0xFFD0D6E0).copy(alpha = 0.85f)
+    "Y", "YES", "TRUE", "1", "2" -> MaterialTheme.colorScheme.onSurface
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
-
 private fun seatName(id: String): String = when (id) {
     "1" -> "Driver"
     "2" -> "Passenger"
@@ -816,11 +643,12 @@ private fun seatLevelLabel(level: Int): String = when (level) {
     else -> "Unknown ($level)"
 }
 
+@Composable
 private fun seatLevelColor(level: Int): Color = when (level) {
-    0, 2 -> Color(0xFFD0D6E0).copy(alpha = 0.5f)
-    6, 7, 8 -> SeatHeatOrange
-    3, 4, 5 -> SeatVentBlue
-    else -> Color(0xFFD0D6E0).copy(alpha = 0.75f)
+    0, 2 -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    6, 7, 8 -> HeatColor
+    3, 4, 5 -> VentColor
+    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
 }
 
 private fun supportedSeatLevelsLabel(raw: String): String {
@@ -844,61 +672,18 @@ private fun supportedSeatLevelsLabel(raw: String): String {
         .ifBlank { "Not reported" }
 }
 
-
-@Composable
-private fun TireStatusSection(
-    warning: TirePressure?,
-    pressure: TirePressureStatus?,
-    timeZoneMode: String,
-    timeFormat: String
-) {
-    ControlSection(title = "Tires") {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            latestTireReadingTime(pressure)?.let { readingTime ->
-                LastReadingRow(
-                    value = formatHyundaiTimestamp(readingTime, timeZoneMode, timeFormat)
-                )
-            }
-
-            TireStatusRow("Front Left", warning?.frontLeft, pressure?.frontLeftPsi)
-            TireStatusRow("Front Right", warning?.frontRight, pressure?.frontRightPsi)
-            TireStatusRow("Rear Left", warning?.rearLeft, pressure?.rearLeftPsi)
-            TireStatusRow("Rear Right", warning?.rearRight, pressure?.rearRightPsi)
-        }
-    }
-}
-
-@Composable
-private fun TireStatusRow(
-    label: String,
-    warningCode: Int?,
-    psi: Int?
-) {
-    val isLow = warningCode == 1
-    val state = if (isLow) "Low" else "OK"
-    val pressureText = psi
-        ?.takeIf { it > 0 }
-        ?.let { "$it PSI" }
-        ?: "No pressure telemetry"
-    StatusRow(
-        Icons.Filled.Circle,
-        label,
-        "$state · $pressureText",
-        if (isLow) ErrorRed else SuccessGreen
-    )
-}
-
 private fun latestTireReadingTime(pressure: TirePressureStatus?): String? = pressure?.let { tire ->
     listOf(tire.frontLeftTime, tire.frontRightTime, tire.rearLeftTime, tire.rearRightTime)
         .filter { it.isNotBlank() }
         .maxOrNull()
 }
 
+@Composable
 private fun commandStatusColor(name: String): Color = when (name.uppercase()) {
-    "SUCCESS" -> SuccessGreen
+    "SUCCESS" -> MaterialTheme.colorScheme.onSurface
     "ERROR" -> ErrorRed
-    "LOADING" -> ChargingGreen
-    else -> Color(0xFFD0D6E0).copy(alpha = 0.5f)
+    "LOADING" -> MaterialTheme.colorScheme.onSurface
+    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
 }
 
 private fun formatHyundaiDate(raw: String): String {
@@ -911,121 +696,20 @@ private fun formatHyundaiDate(raw: String): String {
     return "$date $hour:$minute"
 }
 
-@Composable
-private fun OdometerUpdatedRow(value: String) {
-    LastReadingRow(value = value)
-}
 
-@Composable
-private fun LastReadingRow(value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.widthIn(min = 88.dp)
-        ) {
-            Icon(
-                Icons.Filled.Info,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Last Read",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                maxLines = 1,
-                overflow = TextOverflow.Clip
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(
-            value,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-            fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+/**
+ * Locks and openings that need a look: unlocked doors, open doors, trunk, hood and windows. Status and
+ * Controls both read this, so the two screens always say the same thing about the same car.
+ */
+internal fun openingsAttention(s: VehicleStatusData): List<Pair<ImageVector, String>> = buildList {
+    if (!s.doorsLocked) add(Icons.Filled.LockOpen to "Doors unlocked")
+    s.doorOpenStatus?.let { d ->
+        if (d.frontLeft == 1) add(Icons.Filled.DoorFront to "Front left door open")
+        if (d.frontRight == 1) add(Icons.Filled.DoorFront to "Front right door open")
+        if (d.backLeft == 1) add(Icons.Filled.DoorBack to "Rear left door open")
+        if (d.backRight == 1) add(Icons.Filled.DoorBack to "Rear right door open")
     }
-}
-
-@Composable
-fun StatusRow(icon: ImageVector, label: String, value: String, valueColor: Color) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .weight(1.75f)
-                .widthIn(min = 208.dp)
-        ) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f), modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-                maxLines = 1,
-                overflow = TextOverflow.Clip
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            value,
-            modifier = Modifier.weight(0.95f),
-            style = MaterialTheme.typography.bodyMedium,
-            color = valueColor,
-            fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            overflow = TextOverflow.Clip
-        )
-    }
-}
-
-@Composable
-private fun DigitalKeyStatusRow(value: String, valueColor: Color) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.widthIn(min = 116.dp)
-        ) {
-            Icon(
-                Icons.Filled.Info,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Digital Key",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-                maxLines = 1,
-                overflow = TextOverflow.Clip
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            value,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            color = valueColor,
-            fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            overflow = TextOverflow.Clip
-        )
-    }
+    if (s.trunkOpenStatus) add(Icons.Filled.Inventory2 to "Trunk open")
+    if (s.hoodOpenStatus) add(Icons.Filled.DirectionsCar to "Hood open")
+    if (s.windowOpenStatus?.anyOpen == true) add(Icons.Filled.Window to "A window is open")
 }

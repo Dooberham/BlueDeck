@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bluedeck.data.models.*
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import com.bluedeck.data.repository.PreferencesManager
 import com.bluedeck.data.repository.Result
 import com.bluedeck.data.repository.VehicleRepository
@@ -66,6 +68,15 @@ class VehicleViewModel @Inject constructor(
 
     private val _isStatusLoading = MutableStateFlow(false)
     val isStatusLoading: StateFlow<Boolean> = _isStatusLoading.asStateFlow()
+
+    /** When the car's position was last fetched from the server (0 = not this session). Separate from the status refresh time. */
+    private val _lastLocationFetch = MutableStateFlow(0L)
+    val lastLocationFetch: StateFlow<Long> = _lastLocationFetch.asStateFlow()
+    /** Why the last "find my car" request failed, or null. Kept apart from [statusError] so it doesn't mark the whole car as unreachable. */
+    private val _locationError = MutableStateFlow<String?>(null)
+    val locationError: StateFlow<String?> = _locationError.asStateFlow()
+    private val _isLocationLoading = MutableStateFlow(false)
+    val isLocationLoading: StateFlow<Boolean> = _isLocationLoading.asStateFlow()
 
     private val _statusError = MutableStateFlow<String?>(null)
     val statusError: StateFlow<String?> = _statusError.asStateFlow()
@@ -173,8 +184,24 @@ class VehicleViewModel @Inject constructor(
     }
 
     // ─── Load vehicles ─────────────────────────────────────────────────────────
+    /** Vehicle details (model, color, trim, seats) do not change between launches, so they are cached. */
+    private suspend fun readVehicleCache(): List<Vehicle>? {
+        if (preferencesManager.isDemoMode()) return null
+        val (json, _) = preferencesManager.cachedVehicles() ?: return null
+        return runCatching {
+            Gson().fromJson<List<Vehicle>>(json, object : TypeToken<List<Vehicle>>() {}.type)
+        }.getOrNull()?.filter { it.vin.isNotBlank() }?.takeIf { it.isNotEmpty() }
+    }
+
     private suspend fun restoreCachedSelectedVehicle() {
         if (_selectedVehicle.value != null) return
+        readVehicleCache()?.let { list ->
+            val merged = list.map { repository.mergeSeatConfigurations(it) }
+            val savedVin = preferencesManager.selectedVin.first()
+            _vehicles.value = merged
+            _selectedVehicle.value = merged.find { it.vin == savedVin } ?: merged.first()
+            return
+        }
         val snapshot = preferencesManager.widgetVehicleSnapshot.first()
         if (snapshot.vehicleVin.isBlank()) return
         val cachedVehicle = Vehicle(
@@ -191,12 +218,32 @@ class VehicleViewModel @Inject constructor(
         _selectedVehicle.value = cachedVehicle
     }
 
-    fun loadVehicles() {
+    /**
+     * Loads the vehicle list. The list is fetched once and cached; later calls reuse the cache
+     * (no network) until logout clears it or [force] is true. Vehicle details are static per VIN.
+     */
+    fun loadVehicles(force: Boolean = false) {
         viewModelScope.launch {
+            if (!force) {
+                val cached = readVehicleCache()
+                if (cached != null) {
+                    val vehicles = cached.map { repository.mergeSeatConfigurations(it) }
+                    if (_vehicles.value.isEmpty()) _vehicles.value = vehicles
+                    // First load after launch: select the saved vehicle, which also pulls cached status.
+                    if (_vehicleStatus.value == null) {
+                        val savedVin = preferencesManager.selectedVin.first()
+                        (vehicles.find { it.vin == savedVin } ?: vehicles.firstOrNull())?.let { selectVehicle(it) }
+                    }
+                    return@launch
+                }
+            }
             when (val result = repository.getVehicles()) {
                 is Result.Success -> {
                     val vehicles = result.data.map { repository.mergeSeatConfigurations(it) }
                     _vehicles.value = vehicles
+                    if (!preferencesManager.isDemoMode() && vehicles.isNotEmpty()) {
+                        runCatching { preferencesManager.cacheVehicles(Gson().toJson(vehicles)) }
+                    }
                     val savedVin = preferencesManager.selectedVin.first()
                     val vehicle = vehicles.find { it.vin == savedVin } ?: vehicles.firstOrNull()
                     vehicle?.let { selectVehicle(it) }
@@ -216,6 +263,7 @@ class VehicleViewModel @Inject constructor(
     }
 
     fun selectVehicle(vehicle: Vehicle) {
+        if (_selectedVehicle.value?.vin != vehicle.vin) { _lastLocationFetch.value = 0L; _locationError.value = null }
         _selectedVehicle.value = repository.mergeSeatConfigurations(vehicle)
         viewModelScope.launch {
             preferencesManager.setSelectedVin(vehicle.vin)
@@ -240,8 +288,8 @@ class VehicleViewModel @Inject constructor(
     // ─── Status refresh ────────────────────────────────────────────────────────
     fun refreshSessionSnapshotOnAppOpen() {
         viewModelScope.launch {
-            // Re-validate the persisted session and pull current vehicle/status data after the app is reopened.
-            // This prevents a valid-looking local session from displaying stale or empty vehicle data.
+            // Re-validate the persisted session and pull live status (battery, locks) on every app open.
+            // Vehicle details come from the per-VIN cache; only status is fetched from the car.
             loadVehicles()
             delay(750)
             _selectedVehicle.value?.let { selected ->
@@ -301,9 +349,10 @@ class VehicleViewModel @Inject constructor(
 
     fun refreshLocation() {
         val vehicle = _selectedVehicle.value ?: return
+        if (_isLocationLoading.value) return
         viewModelScope.launch {
-            _isStatusLoading.value = true
-            _statusError.value = null
+            _isLocationLoading.value = true
+            _locationError.value = null
             when (val result = repository.getVehicleLocation(
                 vin = vehicle.vin,
                 registrationId = vehicle.regId,
@@ -313,11 +362,12 @@ class VehicleViewModel @Inject constructor(
                 is Result.Success -> {
                     val current = _vehicleStatus.value ?: VehicleStatusData()
                     _vehicleStatus.value = current.copy(location = result.data)
+                    _lastLocationFetch.value = System.currentTimeMillis()
                 }
-                is Result.Error -> _statusError.value = result.message
+                is Result.Error -> _locationError.value = result.message
                 else -> Unit
             }
-            _isStatusLoading.value = false
+            _isLocationLoading.value = false
         }
     }
 
@@ -325,7 +375,10 @@ class VehicleViewModel @Inject constructor(
     fun lockDoors() = sendCommand(
         title = "Lock doors",
         loadingMsg = "Sending lock request…",
-        successMsg = "Doors locked"
+        successMsg = "Doors locked",
+        // The first status read after a command is often the car's old state. Keep the accepted
+        // result on screen so the lock button doesn't flip back and forth while the car catches up.
+        mergeRefreshedStatus = { refreshed -> refreshed.copy(doorLock = true, doorLockStatus = "LOCKED") }
     ) {
         val vehicle = _selectedVehicle.value ?: return@sendCommand Result.Error("No vehicle selected")
         repository.lockDoors(
@@ -339,7 +392,8 @@ class VehicleViewModel @Inject constructor(
     fun unlockDoors() = sendCommand(
         title = "Unlock doors",
         loadingMsg = "Sending unlock request…",
-        successMsg = "Doors unlocked"
+        successMsg = "Doors unlocked",
+        mergeRefreshedStatus = { refreshed -> refreshed.copy(doorLock = false, doorLockStatus = "false") }
     ) {
         val vehicle = _selectedVehicle.value ?: return@sendCommand Result.Error("No vehicle selected")
         repository.unlockDoors(

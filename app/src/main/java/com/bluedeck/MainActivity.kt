@@ -24,7 +24,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.bluedeck.ui.screens.BiometricUnlockScreen
 import com.bluedeck.ui.screens.ControlsScreen
-import com.bluedeck.ui.screens.DashboardScreen
+import com.bluedeck.ui.screens.HomeV2Screen
+import com.bluedeck.ui.screens.ClimateV2Screen
+import com.bluedeck.ui.screens.RecentCommandsScreen
 import com.bluedeck.ui.screens.DigitalKeyScreen
 import com.bluedeck.ui.screens.DriverProfilesScreen
 import com.bluedeck.ui.screens.EVChargingScreen
@@ -246,21 +248,36 @@ class MainActivity : FragmentActivity() {
                             }
 
                             composable("dashboard") {
-                                DashboardScreen(
+                                HomeV2Screen(
                                     vehicleViewModel = vehicleViewModel,
                                     onNavigateToControls = { navController.navigate("controls") },
+                                    onNavigateToClimate = { navController.navigate("climate_v2") },
                                     onNavigateToStatus = { navController.navigate("status") },
                                     onNavigateToSettings = { navController.navigate("settings") },
-                                    onNavigateToRemoteStart = { navController.navigate("remote_start") },
                                     onNavigateToEVCharging = { navController.navigate("ev_charging") },
                                     onNavigateToLocation = { navController.navigate("location") },
                                     onNavigateToValetMode = { navController.navigate("valet_mode") },
                                     onNavigateToDriverProfiles = { navController.navigate("driver_profiles") },
                                     onNavigateToSurroundView = { navController.navigate("surround_view") },
-                                    onNavigateToSeatPresets = { navController.navigate("climate_presets") },
                                     onNavigateToDigitalKey = { navController.navigate("digital_key") },
                                     onNavigateToObd = { navController.navigate("obd_diagnostics") },
-                                    onLogout = { authViewModel.logout() }
+                                    onNavigateToRecentCommands = { navController.navigate("recent_commands") },
+                                    onNavigateToRemoteStart = { navController.navigate("remote_start") }
+                                )
+                            }
+
+                            composable("recent_commands") {
+                                RecentCommandsScreen(
+                                    vehicleViewModel = vehicleViewModel,
+                                    onNavigateBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable("climate_v2") {
+                                ClimateV2Screen(
+                                    vehicleViewModel = vehicleViewModel,
+                                    onBack = { navController.popBackStack() },
+                                    onNavigateToSeatPresets = { navController.navigate("climate_presets") }
                                 )
                             }
 

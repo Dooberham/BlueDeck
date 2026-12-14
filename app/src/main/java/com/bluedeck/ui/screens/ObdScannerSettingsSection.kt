@@ -1,5 +1,6 @@
 package com.bluedeck.ui.screens
 
+import com.bluedeck.ui.components.DialogButton
 import android.Manifest
 import android.bluetooth.BluetoothManager
 import android.content.Context
@@ -19,13 +20,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bluedeck.data.obd.HkmcEvProfileId
 import com.bluedeck.data.obd.ObdTransportType
-import com.bluedeck.ui.components.ControlSection
+import com.bluedeck.ui.components.SettingsSection
 import com.bluedeck.viewmodel.ObdViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -65,7 +67,7 @@ fun ObdScannerSettingsSection(
 
     LaunchedEffect(Unit) { obdViewModel.refreshStorageUsage() }
 
-    ControlSection(title = "OBD Scanner") {
+    SettingsSection(title = "OBD scanner") {
         ObdSettingsRow(
             icon = Icons.Filled.Bluetooth,
             label = "Transport",
@@ -76,7 +78,7 @@ fun ObdScannerSettingsSection(
                 )
             }
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
         if (config.transportType == ObdTransportType.BLUETOOTH) {
             ObdSettingsRow(
@@ -126,20 +128,20 @@ fun ObdScannerSettingsSection(
                     Text(
                         "Join the OBD dongle Wi-Fi network on your phone first.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         ObdSettingsRow(
             icon = Icons.Filled.DirectionsCar,
             label = "Vehicle PID profile",
             value = config.profileId.displayName,
             onClick = { showProfilePicker = true }
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         ObdSettingsRow(
             icon = Icons.Filled.Timer,
             label = "Sample interval",
@@ -154,16 +156,14 @@ fun ObdScannerSettingsSection(
                 obdViewModel.setSampleInterval(next)
             }
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.heightIn(min = 56.dp).padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Filled.Link, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Auto-connect adapter", style = MaterialTheme.typography.bodyMedium)
-                Text("Start logging when paired OBD adapter connects", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
+                Text("Auto-connect adapter", style = MaterialTheme.typography.bodyLarge)
+                Text("Start logging when paired OBD adapter connects", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = config.autoStartLogging, onCheckedChange = {
                 obdViewModel.setAutoConnect(it)
@@ -172,7 +172,7 @@ fun ObdScannerSettingsSection(
         }
     }
 
-    ControlSection(title = "OBD Log Storage") {
+    SettingsSection(title = "OBD log storage") {
         val usageMb = String.format(Locale.US, "%.1f", storageUsage.totalBytes / (1024.0 * 1024.0))
         Text(
             "${storageUsage.sessionCount} sessions · $usageMb MB",
@@ -185,32 +185,30 @@ fun ObdScannerSettingsSection(
             value = if (retentionDays == 0) "Unlimited" else "$retentionDays days",
             onClick = { showRetentionPicker = true }
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         ObdSettingsRow(
             icon = Icons.Filled.Storage,
             label = "Max storage",
             value = if (maxStorageMb == 0) "Unlimited" else "$maxStorageMb MB",
             onClick = { showStoragePicker = true }
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         TextButton(
             onClick = { showClearDialog = true },
             modifier = Modifier.padding(horizontal = 8.dp)
         ) { Text("Clear all OBD logs", color = MaterialTheme.colorScheme.error) }
     }
 
-    ControlSection(title = "Google Drive Sync") {
+    SettingsSection(title = "Google Drive sync") {
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 4.dp),
+            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.heightIn(min = 56.dp).padding(vertical = 8.dp, horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Filled.CloudUpload, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Upload session CSVs", style = MaterialTheme.typography.bodyMedium)
+                Text("Upload session CSVs", style = MaterialTheme.typography.bodyLarge)
                 if (driveLastSyncAt > 0) {
                     val whenText = SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(driveLastSyncAt))
-                    Text("Last sync: $whenText", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
+                    Text("Last sync: $whenText", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Switch(checked = driveSyncEnabled, onCheckedChange = { obdViewModel.setDriveSyncEnabled(it) })
@@ -235,11 +233,12 @@ fun ObdScannerSettingsSection(
                                 device.name,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable {
+                                    .heightIn(min = 48.dp)
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                         obdViewModel.setBluetoothDevice(device.name, device.address)
                                         showBtPicker = false
                                     }
-                                    .padding(vertical = 12.dp),
+                                    .padding(vertical = 14.dp),
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             HorizontalDivider()
@@ -313,10 +312,13 @@ fun ObdScannerSettingsSection(
             title = { Text("Clear all OBD logs?") },
             text = { Text("This removes all locally stored OBD sessions from this device.") },
             confirmButton = {
-                TextButton(onClick = {
-                    obdViewModel.clearAllLogs()
-                    showClearDialog = false
-                }) { Text("Clear", color = MaterialTheme.colorScheme.error) }
+                DialogButton(
+                    onClick = {
+                        obdViewModel.clearAllLogs()
+                        showClearDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)
+                ) { Text("Clear") }
             },
             dismissButton = { TextButton(onClick = { showClearDialog = false }) { Text("Cancel") } }
         )
@@ -349,16 +351,15 @@ private fun ObdSettingsRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp, horizontal = 4.dp),
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-            Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f))
+        Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
     }
 }
