@@ -1,5 +1,9 @@
 package com.bluedeck.ui.screens
 
+import com.bluedeck.ui.components.DialogButton
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import com.bluedeck.data.models.Vehicle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,7 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.filled.AirlineSeatReclineNormal
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Straight
@@ -33,6 +37,9 @@ import com.bluedeck.data.models.MIN_CLIMATE_DURATION_MINUTES
 import com.bluedeck.data.models.coerceClimateDurationMinutes
 import com.bluedeck.data.models.VehicleFeatureCapabilities
 import com.bluedeck.data.models.resolveCapabilities
+import com.bluedeck.ui.theme.HeatColor
+import com.bluedeck.ui.theme.SteeringWheelIcon
+import com.bluedeck.ui.theme.VentColor
 import com.bluedeck.ui.theme.climateDisplayValueFromF
 import com.bluedeck.ui.theme.climateFahrenheitFromDisplay
 import com.bluedeck.ui.theme.climateSliderRange
@@ -40,8 +47,6 @@ import com.bluedeck.ui.theme.climateSliderSteps
 import com.bluedeck.ui.theme.climateTemperatureLabelFromF
 import com.bluedeck.viewmodel.VehicleViewModel
 
-private val SeatHeatOrange = Color(0xFFFF9800)
-private val SeatVentBlue = Color(0xFF03A9F4)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,7 +77,7 @@ fun ClimatePresetsScreen(
             title = { Text("Reset climate presets?") },
             text = { Text("This will restore the default Warm and Cool climate presets. All Off always stops climate.") },
             confirmButton = {
-                TextButton(
+                DialogButton(
                     onClick = {
                         presets = ClimatePresetsStore.defaults(temperatureUnit)
                         ClimatePresetsStore.save(context, presets)
@@ -87,9 +92,11 @@ fun ClimatePresetsScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Climate Presets", fontWeight = FontWeight.Bold) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                title = { Text("Climate presets") },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -103,18 +110,18 @@ fun ClimatePresetsScreen(
             )
         }
     ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                "Each start preset sets cabin temperature, duration, and comfort options applied on the dashboard before you start climate. All Off always stops climate.",
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
+                "A preset is a one-tap start: temperature, run time, defrost, wheel and seats.",
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
@@ -124,12 +131,14 @@ fun ClimatePresetsScreen(
                     index = index,
                     preset = preset,
                     featureCaps = featureCaps,
+                    vehicle = vehicle,
                     temperatureUnit = temperatureUnit,
                     onPresetChange = { updatePreset(index, it) }
                 )
             }
 
             ClimateOffPresetInfoCard()
+        }
         }
     }
 }
@@ -143,43 +152,12 @@ fun SeatClimatePresetsScreen(
 
 @Composable
 private fun ClimateOffPresetInfoCard() {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(18.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                "Off",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Black,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
-                    .wrapContentSize(Alignment.Center)
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    "All Off",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    "Stops cabin climate. Not configurable — it always turns climate off.",
-                    fontSize = 13.sp,
-                    lineHeight = 16.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
+    Text(
+        "All Off always stops cabin climate. It can't be edited.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+    )
 }
 
 @Composable
@@ -187,185 +165,137 @@ private fun ClimatePresetEditorCard(
     index: Int,
     preset: ClimatePreset,
     featureCaps: VehicleFeatureCapabilities?,
+    vehicle: Vehicle?,
     temperatureUnit: String,
     onPresetChange: (ClimatePreset) -> Unit
 ) {
-    val displayTemp = climateDisplayValueFromF(preset.tempF, temperatureUnit).toFloat()
-    Card(
+    val displayTemp = climateDisplayValueFromF(preset.tempF, temperatureUnit)
+    val range = climateSliderRange(temperatureUnit)
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(18.dp)
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            OutlinedTextField(
+                value = preset.name,
+                onValueChange = { onPresetChange(preset.copy(name = it.take(24))) },
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+                singleLine = true,
+                label = { Text("Preset ${index + 1} name") },
+                textStyle = MaterialTheme.typography.titleLarge
+            )
+
+            // temperature: the same stepper as the Climate screen
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                IconButton(
+                    onClick = { onPresetChange(preset.copy(tempF = climateFahrenheitFromDisplay((displayTemp - 1).coerceAtLeast(range.start.toInt()), temperatureUnit).toString())) },
+                    modifier = Modifier.size(48.dp)
+                ) { Icon(Icons.Filled.ChevronLeft, "Lower temperature") }
                 Text(
-                    "${index + 1}",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
-                        .wrapContentSize(Alignment.Center)
+                    climateTemperatureLabelFromF(preset.tempF, temperatureUnit),
+                    style = MaterialTheme.typography.displayMedium,
+                    modifier = Modifier.padding(horizontal = 12.dp)
                 )
-                OutlinedTextField(
-                    value = preset.name,
-                    onValueChange = { onPresetChange(preset.copy(name = it.take(24))) },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    label = { Text("Preset name") }
-                )
+                IconButton(
+                    onClick = { onPresetChange(preset.copy(tempF = climateFahrenheitFromDisplay((displayTemp + 1).coerceAtMost(range.endInclusive.toInt()), temperatureUnit).toString())) },
+                    modifier = Modifier.size(48.dp)
+                ) { Icon(Icons.Filled.ChevronRight, "Raise temperature") }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Temperature",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        climateTemperatureLabelFromF(preset.tempF, temperatureUnit),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Slider(
-                    value = displayTemp,
-                    onValueChange = {
-                        val tempF = climateFahrenheitFromDisplay(it.toInt(), temperatureUnit).toString()
-                        onPresetChange(preset.copy(tempF = tempF))
-                    },
-                    valueRange = climateSliderRange(temperatureUnit),
-                    steps = climateSliderSteps(temperatureUnit),
-                    colors = SliderDefaults.colors(
-                        thumbColor = MaterialTheme.colorScheme.primary,
-                        activeTrackColor = MaterialTheme.colorScheme.primary
-                    )
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Filled.AcUnit,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Defrost", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                }
-                Switch(
-                    checked = preset.defrost,
-                    onCheckedChange = { onPresetChange(preset.copy(defrost = it)) }
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Run Duration",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        "${preset.durationMinutes} min",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Slider(
-                    value = preset.durationMinutes.toFloat(),
-                    onValueChange = {
-                        onPresetChange(
-                            preset.copy(durationMinutes = coerceClimateDurationMinutes(it.toInt()))
-                        )
-                    },
-                    valueRange = MIN_CLIMATE_DURATION_MINUTES.toFloat()..MAX_CLIMATE_DURATION_MINUTES.toFloat(),
-                    steps = 4,
-                    colors = SliderDefaults.colors(
-                        thumbColor = MaterialTheme.colorScheme.primary,
-                        activeTrackColor = MaterialTheme.colorScheme.primary
-                    )
-                )
-            }
-
+            PresetOptionRow("Defrost", Icons.Filled.AcUnit, preset.defrost) { onPresetChange(preset.copy(defrost = it)) }
             if (featureCaps?.showHeatedSteering != false) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Filled.Straight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Heated Steering Wheel", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    }
-                    Switch(
-                        checked = preset.heatedSteering,
-                        onCheckedChange = { onPresetChange(preset.copy(heatedSteering = it)) }
-                    )
-                }
+                PresetOptionRow("Steering wheel heat", SteeringWheelIcon, preset.heatedSteering) { onPresetChange(preset.copy(heatedSteering = it)) }
+            }
+
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Timer, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(14.dp))
+                Text("Run time", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                IconButton(
+                    onClick = { onPresetChange(preset.copy(durationMinutes = coerceClimateDurationMinutes(preset.durationMinutes - 5))) },
+                    enabled = preset.durationMinutes > MIN_CLIMATE_DURATION_MINUTES
+                ) { Icon(Icons.Filled.Remove, "Shorter") }
+                Text("${preset.durationMinutes} min", style = MaterialTheme.typography.bodyLarge)
+                IconButton(
+                    onClick = { onPresetChange(preset.copy(durationMinutes = coerceClimateDurationMinutes(preset.durationMinutes + 5))) },
+                    enabled = preset.durationMinutes < MAX_CLIMATE_DURATION_MINUTES
+                ) { Icon(Icons.Filled.Add, "Longer") }
             }
 
             if (featureCaps == null || featureCaps.showSeatClimateControls) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                Text(
-                    "Seat climate",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                PresetSeatMap(
-                    featureCaps = featureCaps,
-                    driverSeat = preset.driverSeat,
-                    passengerSeat = preset.passengerSeat,
-                    rearLeftSeat = preset.rearLeftSeat,
-                    rearRightSeat = preset.rearRightSeat,
-                    onDriverSeat = { onPresetChange(preset.copy(driverSeat = it)) },
-                    onPassengerSeat = { onPresetChange(preset.copy(passengerSeat = it)) },
-                    onRearLeftSeat = { onPresetChange(preset.copy(rearLeftSeat = it)) },
-                    onRearRightSeat = { onPresetChange(preset.copy(rearRightSeat = it)) }
-                )
+                Text("Seats", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val seatCaps = listOf(featureCaps?.driver, featureCaps?.passenger, featureCaps?.rearLeft, featureCaps?.rearRight)
+                if (isIoniq5Render(vehicle)) {
+                    PresetCabin(vehicle, preset, featureCaps, onPresetChange)
+                } else {
+                    PresetSeatMap(
+                        featureCaps = featureCaps,
+                        driverSeat = preset.driverSeat,
+                        passengerSeat = preset.passengerSeat,
+                        rearLeftSeat = preset.rearLeftSeat,
+                        rearRightSeat = preset.rearRightSeat,
+                        onDriverSeat = { onPresetChange(preset.copy(driverSeat = it)) },
+                        onPassengerSeat = { onPresetChange(preset.copy(passengerSeat = it)) },
+                        onRearLeftSeat = { onPresetChange(preset.copy(rearLeftSeat = it)) },
+                        onRearRightSeat = { onPresetChange(preset.copy(rearRightSeat = it)) }
+                    )
+                }
             }
 
             Text(
                 preset.summary(temperatureUnit, featureCaps),
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
+
+@Composable
+private fun PresetOptionRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+/** The same cabin as the Climate screen, sized to sit inside a card; tap a seat to cycle its level. */
+@Composable
+private fun PresetCabin(vehicle: Vehicle?, preset: ClimatePreset, caps: VehicleFeatureCapabilities?, onChange: (ClimatePreset) -> Unit) {
+    val seatCaps = listOf(caps?.driver, caps?.passenger, caps?.rearLeft, caps?.rearRight)
+    val codes = listOf(preset.driverSeat, preset.passengerSeat, preset.rearLeftSeat, preset.rearRightSeat)
+    BoxWithConstraints(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(12.dp))) {
+        val w = maxWidth.value
+        val h = 300f
+        val k = minOf(w * 1.0f / TOP_W, h / 520f)
+        ClimateCar(
+            vehicle = vehicle,
+            codes = codes,
+            wheelOn = preset.heatedSteering,
+            seatSupported = seatCaps.map { c -> c?.let { it.showHeat || it.showVent } != false },
+            wheelSupported = caps?.showHeatedSteering != false,
+            editable = true,
+            place = CarPlacement(k, (w - TOP_W * k) / 2f, (h - 520f * k) / 2f - 130f * k),
+            onSeat = { i ->
+                val vent = seatCaps[i]?.ventCapableForSelector == true
+                val next = nextPresetSeatLevel(codes[i], vent)
+                onChange(
+                    when (i) {
+                        0 -> preset.copy(driverSeat = next)
+                        1 -> preset.copy(passengerSeat = next)
+                        2 -> preset.copy(rearLeftSeat = next)
+                        else -> preset.copy(rearRightSeat = next)
+                    }
+                )
+            },
+            onWheel = { onChange(preset.copy(heatedSteering = !preset.heatedSteering)) }
+        )
     }
 }
 
@@ -466,7 +396,7 @@ private fun PresetSeatTile(
         modifier = modifier.height(72.dp),
         shape = RoundedCornerShape(16.dp),
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = if (value == 0 || value == 2) 0.06f else 0.12f),
             contentColor = accent
@@ -482,10 +412,10 @@ private fun PresetSeatTile(
                 contentDescription = null,
                 modifier = Modifier.size(20.dp)
             )
-            Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
-            Text(presetSeatLabel(value), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accent)
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
+            Text(presetSeatLabel(value), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = accent)
             if (!ventCapable && value in 3..5) {
-                Text("Unsupported", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                Text("Unsupported", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -510,8 +440,8 @@ private fun presetSeatLabel(value: Int): String = when (value) {
 
 @Composable
 private fun presetSeatColor(value: Int): Color = when (value) {
-    6, 7, 8 -> SeatHeatOrange
-    3, 4, 5 -> SeatVentBlue
+    6, 7, 8 -> HeatColor
+    3, 4, 5 -> VentColor
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 

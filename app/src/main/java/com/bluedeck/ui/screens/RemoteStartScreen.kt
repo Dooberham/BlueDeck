@@ -1,5 +1,6 @@
 package com.bluedeck.ui.screens
 
+import com.bluedeck.ui.components.DialogButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -52,7 +53,7 @@ fun RemoteStartScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (isEV) "Climate Start" else "Remote Start", fontWeight = FontWeight.Bold) },
+                title = { Text(if (isEV) "Climate start" else "Remote start") },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
@@ -63,15 +64,17 @@ fun RemoteStartScreen(
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
+                .widthIn(max = 560.dp).fillMaxWidth().fillMaxHeight()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            CommandStatusBanner(commandState = commandState)
+            if (commandState.status != com.bluedeck.viewmodel.CommandStatus.IDLE) {
+                CommandStatusBanner(commandState = commandState)
+            }
 
             if (climateOn) {
                 AssistChip(
@@ -216,18 +219,19 @@ fun RemoteStartScreen(
                 Text(if (isEV) "Start Climate" else "Start Engine", style = MaterialTheme.typography.titleMedium)
             }
         }
+        }
     }
     if (pendingLockPrompt) {
         AlertDialog(
             onDismissRequest = { pendingLockPrompt = false },
             icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = WarningAmber) },
-            title = { Text("Lock vehicle first?", fontWeight = FontWeight.Bold) },
+            title = { Text("Lock vehicle first?") },
             text = { Text("Climate/remote start requires the doors to be locked. Lock ${vehicle?.displayName ?: "this vehicle"} first, then start automatically.") },
             confirmButton = {
-                Button(onClick = {
+                DialogButton(onClick = {
                     pendingLockPrompt = false
                     vehicleViewModel.lockThenStartEngine()
-                }) { Text("Lock & Start") }
+                }) { Text("Lock and start") }
             },
             dismissButton = {
                 TextButton(onClick = { pendingLockPrompt = false }) { Text("Cancel") }
