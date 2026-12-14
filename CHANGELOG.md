@@ -13,6 +13,32 @@ BlueDeck is a fork of [BlueBridge for Android](https://github.com/Nelwyn99) by N
 
 See `.cursor/rules/release-workflow.mdc` for agent workflow details.
 
+## [1.13.0] - 2026-12-14
+
+### Added
+
+- Ground-up UI redesign: flat, neutral screens on a documented color system (`DESIGN.md`) and shared controls. Magenta means something needs attention, red a fault, green live charging only.
+- Home v2 with a hero vehicle image, grouped navigation rows and a width cap for tablets. The hero can still be replaced with your own photo from the menu.
+- Climate v2 screen, and a top-down car view on Status, Controls and Climate (Ioniq 5 only; other models keep their existing artwork).
+- Ioniq 5 per-colour photos and a recolourable render, with a paint chooser. See `SUPPORTED_VEHICLES.md`.
+- Controls lists open doors, trunk, hood and windows in the same words as Status.
+- Settings hub with Account, Appearance, Preferences, Automation, Diagnostics and About pages, and a shortcut to the Android notification settings for the walk-away monitor.
+- Sign-in options sheet (30-day session, biometric save) so the sign-in screen fits without scrolling.
+- Embedded OpenStreetMap map on the Location screen (map tiles are fetched from `tile.openstreetmap.org`).
+- Recent commands screen under More on Home, shown or hidden by the existing Settings → Preferences toggle.
+
+### Changed
+
+- Every screen restyled: flat rows, sentence-case labels, neutral primary buttons, consistent top bars.
+- The vehicle list is fetched once and cached until logout.
+- After lock or unlock, the accepted lock state stays on screen until the car catches up.
+- Location screen shows why Find my car failed and whether the position came from a direct request or the last status update. A failed request no longer sets the app-wide "can't reach Hyundai" flag.
+- Opted in to predictive back.
+
+### Removed
+
+- The classic dashboard screen, replaced by Home v2.
+
 ## [1.12.0] - 2026-07-17
 
 ### Added
