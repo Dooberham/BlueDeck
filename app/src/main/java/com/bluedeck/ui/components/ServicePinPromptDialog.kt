@@ -1,6 +1,12 @@
 package com.bluedeck.ui.components
 
+import com.bluedeck.ui.components.DialogButton
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,7 +50,7 @@ fun ServicePinPromptDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Enter Bluelink PIN", fontWeight = FontWeight.Bold) },
+        title = { Text("Enter Bluelink PIN") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
@@ -68,12 +74,14 @@ fun ServicePinPromptDialog(
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(value = savePin, role = Role.Checkbox, onValueChange = { savePin = it })
                 ) {
                     Checkbox(
                         checked = savePin,
-                        onCheckedChange = { savePin = it }
+                        onCheckedChange = null
                     )
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         "Save PIN for future commands",
                         style = MaterialTheme.typography.bodyMedium,
@@ -83,7 +91,7 @@ fun ServicePinPromptDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { submit() }, enabled = canSubmit) {
+            DialogButton(onClick = { submit() }, enabled = canSubmit) {
                 Text("Continue")
             }
         },

@@ -1,5 +1,6 @@
 package com.bluedeck.ui.theme
 
+import androidx.compose.ui.unit.dp
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -9,6 +10,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -27,90 +29,116 @@ enum class ThemeMode(val storageKey: String, val label: String) {
     }
 }
 
-val SuccessGreen = Color(0xFF2E7D32)
-val WarningAmber = Color(0xFFED6C02)
-val ErrorRed = Color(0xFFC62828)
-val ChargingGreen = Color(0xFF00897B)
+// ── Meaning colors (DESIGN.md v2) ─────────────────────────────────────────────
+// Hue is reserved for meaning. The accent (colorScheme.primary) is neutral.
+// Dark values are also used directly for glows drawn over the car photo, which is always dark.
+val HeatDark = Color(0xFFFF8A3D)
+val VentDark = Color(0xFF5BB8FF)
+val ChargingDark = Color(0xFF2FD27F)
+val AttentionDark = Color(0xFFE040FB)
+val ErrorDark = Color(0xFFFF4D6D)
 
+private val HeatLight = Color(0xFFA84E00)
+private val VentLight = Color(0xFF0A6EA8)
+private val ChargingLight = Color(0xFF0B7A4B)
+private val AttentionLight = Color(0xFF9B1CA8)
+private val ErrorLight = Color(0xFFB3261E)
+
+/** Theme-aware meaning colors. [success] and [warning] are aliases kept for older screens. */
 data class BlueDeckDynamicColors(
-    val success: Color = SuccessGreen,
-    val warning: Color = WarningAmber,
-    val error: Color = ErrorRed,
-    val charging: Color = ChargingGreen,
-    val commandBanner: Color = Color(0xFF1E293B),
-    val dashboardCardBlend: Color = Color(0xFF0B1B48)
+    val heat: Color = HeatDark,
+    val vent: Color = VentDark,
+    val charging: Color = ChargingDark,
+    val attention: Color = AttentionDark,
+    val error: Color = ErrorDark,
+    val success: Color = ChargingDark,
+    val warning: Color = AttentionDark,
+    val commandBanner: Color = Color(0xFF17181B),
+    val dashboardCardBlend: Color = Color(0xFF17181B)
 )
 
 val LocalBlueDeckDynamicColors = staticCompositionLocalOf { BlueDeckDynamicColors() }
 
+val HeatColor: Color @Composable @ReadOnlyComposable get() = LocalBlueDeckDynamicColors.current.heat
+val VentColor: Color @Composable @ReadOnlyComposable get() = LocalBlueDeckDynamicColors.current.vent
+val AttentionColor: Color @Composable @ReadOnlyComposable get() = LocalBlueDeckDynamicColors.current.attention
+val ChargingGreen: Color @Composable @ReadOnlyComposable get() = LocalBlueDeckDynamicColors.current.charging
+val SuccessGreen: Color @Composable @ReadOnlyComposable get() = LocalBlueDeckDynamicColors.current.success
+val WarningAmber: Color @Composable @ReadOnlyComposable get() = LocalBlueDeckDynamicColors.current.warning
+val ErrorRed: Color @Composable @ReadOnlyComposable get() = LocalBlueDeckDynamicColors.current.error
+
 private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF002C5F),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFD0E4FF),
-    onPrimaryContainer = Color(0xFF001D36),
-    secondary = Color(0xFF546E7A),
+    primary = Color(0xFF15161A),
+    onPrimary = Color(0xFFF4F5F7),
+    primaryContainer = Color(0xFFE3E4E8),
+    onPrimaryContainer = Color(0xFF15161A),
+    secondary = Color(0xFF5E6168),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFCFE5F1),
-    onSecondaryContainer = Color(0xFF071E28),
-    tertiary = Color(0xFF006876),
+    secondaryContainer = Color(0xFFE9EAED),
+    onSecondaryContainer = Color(0xFF15161A),
+    tertiary = Color(0xFF5E6168),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFB2EBF2),
-    onTertiaryContainer = Color(0xFF003740),
-    error = ErrorRed,
+    tertiaryContainer = Color(0xFFE9EAED),
+    onTertiaryContainer = Color(0xFF15161A),
+    error = ErrorLight,
     onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002),
-    background = Color(0xFFF8FAFE),
-    onBackground = Color(0xFF1A1C23),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1A1C23),
-    surfaceVariant = Color(0xFFE2E8F0),
-    onSurfaceVariant = Color(0xFF44474F),
-    outline = Color(0xFF74777F),
-    outlineVariant = Color(0xFFC4C7CF),
-    inverseSurface = Color(0xFF303033),
-    inverseOnSurface = Color(0xFFF2F0F4),
-    inversePrimary = Color(0xFF9ECAFF),
-    surfaceTint = Color(0xFF002C5F),
+    errorContainer = Color(0xFFFFDAD9),
+    onErrorContainer = Color(0xFF410006),
+    background = Color(0xFFF4F5F7),
+    onBackground = Color(0xFF15161A),
+    surface = Color(0xFFF4F5F7),
+    onSurface = Color(0xFF15161A),
+    surfaceVariant = Color(0xFFE9EAED),
+    onSurfaceVariant = Color(0xFF5E6168),
+    outline = Color(0xFF767A82),
+    outlineVariant = Color(0xFFD3D5DA),
+    inverseSurface = Color(0xFF15161A),
+    inverseOnSurface = Color(0xFFF4F5F7),
+    inversePrimary = Color(0xFFF2F3F5),
+    surfaceTint = Color.Transparent,
     scrim = Color(0xFF000000),
-    surfaceContainer = Color(0xFFEDF2F7),
-    surfaceContainerHigh = Color(0xFFE7ECF2),
-    surfaceContainerHighest = Color(0xFFE1E6EC)
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFFBFBFC),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFFFFFFF),
+    surfaceContainerHighest = Color(0xFFFFFFFF)
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF00AAD2),
-    onPrimary = Color(0xFF003547),
-    primaryContainer = Color(0xFF004D65),
-    onPrimaryContainer = Color(0xFFB3E5FC),
-    secondary = Color(0xFFB0BEC5),
-    onSecondary = Color(0xFF1C3040),
-    secondaryContainer = Color(0xFF334A5A),
-    onSecondaryContainer = Color(0xFFCDE7F8),
-    tertiary = Color(0xFF80DEEA),
-    onTertiary = Color(0xFF003740),
-    tertiaryContainer = Color(0xFF004E5B),
-    onTertiaryContainer = Color(0xFFA6EEFF),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A),
-    onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF0F0F1E),
-    onBackground = Color(0xFFE2E2EC),
-    surface = Color(0xFF141425),
-    onSurface = Color(0xFFE2E2EC),
-    surfaceVariant = Color(0xFF1E2030),
-    onSurfaceVariant = Color(0xFFC3C6CF),
-    outline = Color(0xFF404759),
-    outlineVariant = Color(0xFF44474F),
-    inverseSurface = Color(0xFFE2E2EC),
-    inverseOnSurface = Color(0xFF1B1B23),
-    inversePrimary = Color(0xFF002C5F),
-    surfaceTint = Color(0xFF00AAD2),
+    primary = Color(0xFFF2F3F5),
+    onPrimary = Color(0xFF15161A),
+    primaryContainer = Color(0xFF2A2C31),
+    onPrimaryContainer = Color(0xFFF2F3F5),
+    secondary = Color(0xFF9A9DA4),
+    onSecondary = Color(0xFF15161A),
+    secondaryContainer = Color(0xFF2A2C31),
+    onSecondaryContainer = Color(0xFFF2F3F5),
+    tertiary = Color(0xFF9A9DA4),
+    onTertiary = Color(0xFF15161A),
+    tertiaryContainer = Color(0xFF24252A),
+    onTertiaryContainer = Color(0xFFF2F3F5),
+    error = ErrorDark,
+    onError = Color(0xFF2B0008),
+    errorContainer = Color(0xFF5C1020),
+    onErrorContainer = Color(0xFFFFD9DF),
+    background = Color(0xFF0F1012),
+    onBackground = Color(0xFFF2F3F5),
+    surface = Color(0xFF0F1012),
+    onSurface = Color(0xFFF2F3F5),
+    surfaceVariant = Color(0xFF212226),
+    onSurfaceVariant = Color(0xFF9A9DA4),
+    outline = Color(0xFF72757D),
+    outlineVariant = Color(0xFF34363B),
+    inverseSurface = Color(0xFFF2F3F5),
+    inverseOnSurface = Color(0xFF15161A),
+    inversePrimary = Color(0xFF15161A),
+    surfaceTint = Color.Transparent,
     scrim = Color(0xFF000000),
-    surfaceContainer = Color(0xFF1E1E35),
-    surfaceContainerHigh = Color(0xFF252540),
-    surfaceContainerHighest = Color(0xFF2D2D4A)
+    surfaceContainerLowest = Color(0xFF0A0B0D),
+    surfaceContainerLow = Color(0xFF131416),
+    surfaceContainer = Color(0xFF17181B),
+    surfaceContainerHigh = Color(0xFF1B1C1F),
+    surfaceContainerHighest = Color(0xFF1F2023)
 )
 
 @Composable
@@ -134,9 +162,10 @@ fun BlueDeckTheme(
         else -> LightColorScheme
     }
 
-    val dynamicColors = BlueDeckDynamicColors(
-        commandBanner = if (darkTheme) Color(0xFF111827) else Color(0xFFE2E8F0),
-        dashboardCardBlend = if (darkTheme) Color(0xFF0B1B48) else Color(0xFFD0E4FF)
+    val dynamicColors = if (darkTheme) BlueDeckDynamicColors() else BlueDeckDynamicColors(
+        heat = HeatLight, vent = VentLight, charging = ChargingLight, attention = AttentionLight,
+        error = ErrorLight, success = ChargingLight, warning = AttentionLight,
+        commandBanner = Color(0xFFE9EAED), dashboardCardBlend = Color(0xFFFFFFFF)
     )
 
     val view = LocalView.current
@@ -153,6 +182,8 @@ fun BlueDeckTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = BlueDeckTypography,
+            // Dialogs and sheets use extraLarge; the default 28dp reads as stock Material. Match the 8-12dp used elsewhere.
+            shapes = androidx.compose.material3.Shapes(extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
             content = content
         )
     }
