@@ -3,6 +3,7 @@ package com.bluedeck.viewmodel
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.bluedeck.automation.CommandNotifications
 import com.bluedeck.data.models.*
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -376,9 +377,8 @@ class VehicleViewModel @Inject constructor(
         title = "Lock doors",
         loadingMsg = "Sending lock request…",
         successMsg = "Doors locked",
-        // The first status read after a command is often the car's old state. Keep the accepted
-        // result on screen so the lock button doesn't flip back and forth while the car catches up.
-        mergeRefreshedStatus = { refreshed -> refreshed.copy(doorLock = true, doorLockStatus = "LOCKED") }
+        // Accepted by Hyundai is not the same as done. Ask the car until its own status says locked.
+        verify = { it.doorsLocked }
     ) {
         val vehicle = _selectedVehicle.value ?: return@sendCommand Result.Error("No vehicle selected")
         repository.lockDoors(
@@ -393,7 +393,7 @@ class VehicleViewModel @Inject constructor(
         title = "Unlock doors",
         loadingMsg = "Sending unlock request…",
         successMsg = "Doors unlocked",
-        mergeRefreshedStatus = { refreshed -> refreshed.copy(doorLock = false, doorLockStatus = "false") }
+        verify = { !it.doorsLocked }
     ) {
         val vehicle = _selectedVehicle.value ?: return@sendCommand Result.Error("No vehicle selected")
         repository.unlockDoors(
@@ -1122,6 +1122,7 @@ class VehicleViewModel @Inject constructor(
         forceRefreshAfterCommand: Boolean = false,
         onAccepted: (() -> Unit)? = null,
         mergeRefreshedStatus: ((VehicleStatusData) -> VehicleStatusData)? = null,
+        verify: ((VehicleStatusData) -> Boolean)? = null,
         action: suspend () -> Result<Unit>
     ) {
         withServicePin(title) {
@@ -1146,11 +1147,50 @@ class VehicleViewModel @Inject constructor(
                                 message = acceptedLabel,
                                 detail = "$title request was accepted by $serviceBrand. Waiting for vehicle status…"
                             )
-                            addCommandHistory(title, historyDetail.ifBlank { acceptedLabel }, true)
+                            if (verify == null) addCommandHistory(title, historyDetail.ifBlank { acceptedLabel }, true)
                             delay(900)
 
                             val selected = _selectedVehicle.value
-                            if (selected != null) {
+                            if (selected != null && verify != null) {
+                                // Poll for about a minute, backing off. The car reports its new state to Hyundai's
+                                // server by itself, so cached reads are enough and cost the car nothing. Only the
+                                // check at about a minute forces one live pull.
+                                var confirmed = false
+                                var lastError: String? = null
+                                // After the first minute keep going every 10 s (cached reads only) up to 10 minutes in total.
+                                val waits = listOf(0L, 2_000L, 3_000L, 5_000L, 8_000L, 12_000L, 15_000L, 15_000L) + List(54) { 10_000L }
+                                var elapsed = 0L
+                                for ((index, wait) in waits.withIndex()) {
+                                    if (wait > 0) delay(wait)
+                                    elapsed += wait
+                                    val forcedFinal = index == 7
+                                    _commandState.value = CommandState(
+                                        status = CommandStatus.REFRESHING,
+                                        message = "Waiting for the car to confirm…",
+                                        detail = if (elapsed <= 60_000L) "Checking, ${elapsed / 1000} s" else "Still waiting, ${elapsed / 60_000L} min. The car may be asleep or out of signal"
+                                    )
+                                    when (val r = refreshStatusInternal(selected, forceFromServer = forcedFinal, showLoading = false)) {
+                                        is Result.Success -> { lastError = null; confirmed = verify(r.data) }
+                                        is Result.Error -> lastError = r.message
+                                        else -> Unit
+                                    }
+                                    if (confirmed) break
+                                }
+                                if (confirmed) {
+                                    addCommandHistory(title, "Confirmed by the vehicle", true)
+                                    _commandState.value = CommandState(CommandStatus.SUCCESS, successMsg, "Confirmed by the vehicle")
+                                    CommandNotifications.notifyResult(appContext, successMsg, "The car confirmed it.")
+                                } else {
+                                    val why = lastError?.let { "Status check failed: $it" } ?: "The vehicle still reports its old state"
+                                    addCommandHistory(title, "Accepted by $serviceBrand, but not confirmed. $why", false)
+                                    _commandState.value = CommandState(
+                                        status = CommandStatus.ERROR,
+                                        message = "$title not confirmed",
+                                        detail = "$acceptedLabel, but the car hasn't confirmed it. $why. Check again in a moment."
+                                    )
+                                    CommandNotifications.notifyResult(appContext, "$title not confirmed", "$acceptedLabel, but the car hasn't confirmed it. $why.")
+                                }
+                            } else if (selected != null) {
                                 _commandState.value = CommandState(
                                     status = CommandStatus.REFRESHING,
                                     message = "Waiting for vehicle update…",

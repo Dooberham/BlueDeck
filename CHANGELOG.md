@@ -25,13 +25,15 @@ See `.cursor/rules/release-workflow.mdc` for agent workflow details.
 - Settings hub with Account, Appearance, Preferences, Automation, Diagnostics and About pages, and a shortcut to the Android notification settings for the walk-away monitor.
 - Sign-in options sheet (30-day session, biometric save) so the sign-in screen fits without scrolling.
 - Embedded OpenStreetMap map on the Location screen (map tiles are fetched from `tile.openstreetmap.org`).
+- Pull down to refresh on Home, Status and Controls (cached read, no car wake-up).
 - Recent commands screen under More on Home, shown or hidden by the existing Settings → Preferences toggle.
 
 ### Changed
 
 - Every screen restyled: flat rows, sentence-case labels, neutral primary buttons, consistent top bars.
 - The vehicle list is fetched once and cached until logout.
-- After lock or unlock, the accepted lock state stays on screen until the car catches up.
+- Lock and unlock are only reported as done once the car's own status agrees. The app checks for about a minute with backing-off cached reads (one live pull at about 60 s), then every 10 s up to 10 minutes, and sends a notification with the outcome if you've left the app.
+- The freshness line says "Car reported …" using the vehicle's own timestamp when the payload has one, and "Checked …" (when the app last fetched) when it doesn't, instead of always saying "Updated just now".
 - Location screen shows why Find my car failed and whether the position came from a direct request or the last status update. A failed request no longer sets the app-wide "can't reach Hyundai" flag.
 - Opted in to predictive back.
 

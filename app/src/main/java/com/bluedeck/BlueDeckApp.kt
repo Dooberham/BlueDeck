@@ -24,6 +24,7 @@ class BlueDeckApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        registerActivityLifecycleCallbacks(com.bluedeck.automation.AppVisibility)
         startWalkAwayMonitorIfEnabled()
         ObdRetentionWorker.schedule(applicationContext)
     }
