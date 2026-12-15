@@ -235,8 +235,14 @@ data class VehicleStatusData(
     @SerializedName("smartKeyBatteryWarning") val smartKeyBatteryWarning: Boolean = false,
     @SerializedName("lampWireStatus") val lampWireStatus: LampWireStatus? = null,
     @SerializedName("vehicleLocation") val location: VehicleLocation? = null,
-    @SerializedName("odometer") val totalMileage: Int = 0
+    @SerializedName("odometer") val totalMileage: Int = 0,
+    /** When the car last reported this status. Shape varies by brand and region, so it is kept raw. */
+    @SerializedName("dateTime") val reportedAtRaw: com.google.gson.JsonElement? = null
 ) {
+    /** The car's own report time in epoch millis, or null when the payload has none we can read. */
+    val reportedAtMillis: Long?
+        get() = parseReportedAt(reportedAtRaw)
+
     val doorsLocked: Boolean
         get() = doorLock || doorLockStatus.equals("LOCKED", ignoreCase = true) ||
             doorLockStatus.equals("true", ignoreCase = true) || doorLockStatus == "1"
@@ -829,3 +835,25 @@ data class FeatureCommandRequest(
     @SerializedName("vin") val vin: String,
     @SerializedName("enabled") val enabled: Boolean? = null
 )
+
+
+internal fun parseReportedAt(raw: com.google.gson.JsonElement?): Long? {
+    val text = when {
+        raw == null || raw.isJsonNull -> return null
+        raw.isJsonObject -> raw.asJsonObject.get("utc")?.takeIf { it.isJsonPrimitive }?.asString
+        raw.isJsonPrimitive -> raw.asString
+        else -> null
+    }?.trim().orEmpty()
+    if (text.isEmpty()) return null
+    val millis = runCatching {
+        when {
+            text.length == 14 && text.all { it.isDigit() } ->
+                java.time.LocalDateTime.parse(text, java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
+                    .toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
+            text.all { it.isDigit() } && text.length >= 12 -> text.toLong()
+            else -> java.time.Instant.parse(text).toEpochMilli()
+        }
+    }.getOrNull() ?: return null
+    // Ignore nonsense: before 2015 or more than five minutes in the future.
+    return millis.takeIf { it > 1_420_070_400_000L && it < System.currentTimeMillis() + 300_000L }
+}

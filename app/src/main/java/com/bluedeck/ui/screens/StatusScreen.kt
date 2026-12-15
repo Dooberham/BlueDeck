@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -57,7 +58,7 @@ import androidx.compose.ui.semantics.stateDescription
 import com.bluedeck.ui.components.ActionButton
 import com.bluedeck.ui.components.CommandStatusBanner
 import com.bluedeck.ui.components.FreshnessLine
-import com.bluedeck.ui.components.freshnessLabel
+import com.bluedeck.ui.components.statusFreshness
 import com.bluedeck.viewmodel.CommandStatus
 import kotlinx.coroutines.delay
 
@@ -85,7 +86,8 @@ fun StatusScreen(
 
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30_000L); now = System.currentTimeMillis() } }
-    val age = if (lastRefresh > 0L) freshnessLabel(now - lastRefresh) else null
+    val freshness = statusFreshness(status, lastRefresh, now)
+    val age = freshness.age
     val stale = statusError != null && !isLoading
 
     Scaffold(
@@ -120,7 +122,7 @@ fun StatusScreen(
                     Text("No status yet", style = MaterialTheme.typography.headlineMedium)
                     Spacer(Modifier.height(4.dp))
                     FreshnessLine(
-                        age = age, stale = stale, loading = isLoading,
+                        age = age, verb = freshness.verb, stale = stale, loading = isLoading,
                         emptyText = "Ask the car for its current state.",
                         onRetry = { vehicleViewModel.refreshStatus(forceFromServer = false) }
                     )
@@ -157,9 +159,15 @@ fun StatusScreen(
                 if (s.smartKeyBatteryWarning) add(AttentionItem(Icons.Filled.VpnKey, "Smart key battery low"))
             }
 
+            PullToRefreshBox(
+                isRefreshing = isLoading,
+                onRefresh = { vehicleViewModel.refreshStatus(forceFromServer = false) },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.TopCenter
+            ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 560.dp).fillMaxWidth().weight(1f)
+                    .widthIn(max = 560.dp).fillMaxWidth().fillMaxHeight()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 8.dp)
             ) {
@@ -175,7 +183,7 @@ fun StatusScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 FreshnessLine(
-                    age = age, stale = stale, loading = isLoading,
+                    age = age, verb = freshness.verb, stale = stale, loading = isLoading,
                     onRetry = { vehicleViewModel.refreshStatus(forceFromServer = false) }
                 )
 
@@ -419,6 +427,7 @@ fun StatusScreen(
                     }
                 }
                 Spacer(Modifier.height(32.dp))
+            }
             }
         }
     }

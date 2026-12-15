@@ -28,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +62,7 @@ import com.bluedeck.data.models.Vehicle
 import com.bluedeck.data.models.VehicleStatusData
 import com.bluedeck.data.models.resolveCapabilities
 import com.bluedeck.ui.components.CommandStatusBanner
-import com.bluedeck.ui.components.freshnessLabel
+import com.bluedeck.ui.components.statusFreshness
 import com.bluedeck.ui.theme.*
 import com.bluedeck.viewmodel.CommandStatus
 import com.bluedeck.viewmodel.VehicleViewModel
@@ -116,7 +117,8 @@ fun HomeV2Screen(
     val statusError by vehicleViewModel.statusError.collectAsStateWithLifecycle()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30_000L); now = System.currentTimeMillis() } }
-    val age = if (lastRefresh > 0L) freshnessLabel(now - lastRefresh) else null
+    val freshness = statusFreshness(status, lastRefresh, now)
+    val age = freshness.age
 
     var pendingConfirmation by remember { mutableStateOf<HomeConfirm?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -229,7 +231,12 @@ fun HomeV2Screen(
                 CommandStatusBanner(commandState = commandState, compact = true)
             }
 
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            PullToRefreshBox(
+                isRefreshing = isLoading,
+                onRefresh = { vehicleViewModel.refreshStatus(forceFromServer = false) },
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter
+            ) {
             LazyColumn(Modifier.widthIn(max = 560.dp).fillMaxHeight(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (statusError != null && !isLoading) {
                     item {
@@ -253,6 +260,7 @@ fun HomeV2Screen(
                         onMenuOpen = { menuOpen = it },
                         multipleVehicles = vehicles.size > 1,
                         age = age,
+                        ageVerb = freshness.verb,
                         onRefreshLive = { vehicleViewModel.refreshStatus(forceFromServer = true) },
                         onSwitchVehicle = { showPicker = true },
                         onPaint = { showPaint = true },
@@ -484,6 +492,7 @@ private fun HomeHeader(
     onMenuOpen: (Boolean) -> Unit,
     multipleVehicles: Boolean,
     age: String?,
+    ageVerb: String,
     onRefreshLive: () -> Unit,
     onSwitchVehicle: () -> Unit,
     onPaint: () -> Unit,
@@ -502,7 +511,7 @@ private fun HomeHeader(
             plugged -> "Plugged in"
             else -> null
         },
-        age?.let { "updated $it" }
+        age?.let { "${ageVerb.replaceFirstChar { c -> c.lowercase() }} $it" }
     ).joinToString(" · ")
     Row(
         Modifier.fillMaxWidth().padding(start = 24.dp, end = 4.dp, top = 8.dp),

@@ -28,6 +28,18 @@ fun freshnessLabel(ms: Long): String {
     }
 }
 
+/** What the freshness line says: when the car last reported if the payload says, else when the app last checked. */
+class StatusFreshness(val age: String?, val verb: String)
+
+fun statusFreshness(status: com.bluedeck.data.models.VehicleStatusData?, lastRefresh: Long, now: Long): StatusFreshness {
+    val reported = status?.reportedAtMillis
+    return when {
+        reported != null -> StatusFreshness(freshnessLabel(now - reported), "Car reported")
+        lastRefresh > 0L -> StatusFreshness(freshnessLabel(now - lastRefresh), "Checked")
+        else -> StatusFreshness(null, "Checked")
+    }
+}
+
 /**
  * The one line under a screen's headline that says how fresh the data is, or that the last
  * refresh failed. [age] is already formatted by [freshnessLabel].
@@ -38,6 +50,7 @@ fun FreshnessLine(
     stale: Boolean,
     loading: Boolean,
     emptyText: String = "",
+    verb: String = "Updated",
     loadingText: String = "Checking…",
     onRetry: (() -> Unit)? = null
 ) {
@@ -56,7 +69,7 @@ fun FreshnessLine(
         Text(
             when {
                 loading -> loadingText
-                age != null -> "Updated $age"
+                age != null -> "$verb $age"
                 else -> emptyText
             },
             style = MaterialTheme.typography.labelMedium,

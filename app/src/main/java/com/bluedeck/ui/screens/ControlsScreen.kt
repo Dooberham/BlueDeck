@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +38,7 @@ import com.bluedeck.data.models.resolveCapabilities
 import com.bluedeck.ui.components.CommandStatusBanner
 import com.bluedeck.ui.components.FreshnessLine
 import com.bluedeck.ui.components.ToggleControlRow
-import com.bluedeck.ui.components.freshnessLabel
+import com.bluedeck.ui.components.statusFreshness
 import com.bluedeck.ui.theme.*
 import com.bluedeck.viewmodel.CommandStatus
 import com.bluedeck.viewmodel.VehicleViewModel
@@ -65,7 +66,8 @@ fun ControlsScreen(
 
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30_000L); now = System.currentTimeMillis() } }
-    val age = if (lastRefresh > 0L) freshnessLabel(now - lastRefresh) else null
+    val freshness = statusFreshness(status, lastRefresh, now)
+    val age = freshness.age
     val stale = statusError != null && !isLoading
 
     val locked = status?.doorsLocked
@@ -148,11 +150,17 @@ fun ControlsScreen(
                 exit = shrinkVertically() + fadeOut()
             ) { CommandStatusBanner(commandState = commandState, compact = true) }
 
+            PullToRefreshBox(
+                isRefreshing = isLoading,
+                onRefresh = { vehicleViewModel.refreshStatus(forceFromServer = false) },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.TopCenter
+            ) {
             Column(
                 modifier = Modifier
                     .widthIn(max = DeckMaxWidth)
                     .fillMaxWidth()
-                    .weight(1f)
+                    .fillMaxHeight()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 8.dp)
             ) {
@@ -171,7 +179,7 @@ fun ControlsScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 FreshnessLine(
-                    age = age, stale = stale, loading = isLoading,
+                    age = age, verb = freshness.verb, stale = stale, loading = isLoading,
                     emptyText = "No data yet",
                     onRetry = { vehicleViewModel.refreshStatus(forceFromServer = false) }
                 )
@@ -258,6 +266,7 @@ fun ControlsScreen(
                     ToggleControlRow("Heated steering wheel", SteeringWheelIcon, heatedSteering) { heatedSteering = it }
                 }
                 Spacer(Modifier.height(32.dp))
+            }
             }
         }
     }
