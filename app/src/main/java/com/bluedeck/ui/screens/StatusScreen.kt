@@ -296,10 +296,10 @@ fun StatusScreen(
                         tone = if (s.lowFuelLight) 2 else 0
                     ) {
                         s.normalizedFuelLevelPercent?.let { f ->
-                            StatusRow(Icons.Filled.LocalGasStation, "Fuel level", "$f%", if (f <= 10 || s.lowFuelLight) AttentionColor else MaterialTheme.colorScheme.onSurfaceVariant)
+                            StatusRow(Icons.Filled.LocalGasStation, "Fuel level", "$f%", if (f <= 10 || s.lowFuelLight) ErrorRed else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (s.fuelRangeMiles > 0.0) StatusRow(Icons.Filled.Route, "Fuel range", formatDistanceFromMiles(s.fuelRangeMiles, distanceUnit), MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (s.lowFuelLight) StatusRow(Icons.Filled.Warning, "Low fuel warning", "On", AttentionColor)
+                        if (s.lowFuelLight) StatusRow(Icons.Filled.Warning, "Low fuel warning", "On", ErrorRed)
                     }
                 }
 

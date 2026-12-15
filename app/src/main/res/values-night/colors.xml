@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="bluedeck_splash_background">#F1FEFE</color>
+    <color name="widget_surface">#FF17181B</color>
+    <color name="widget_surface_variant">#FF212226</color>
+    <color name="widget_text">#FFF2F3F5</color>
+    <color name="widget_text_secondary">#FF9A9DA4</color>
+    <color name="widget_outline">#FF72757D</color>
+    <color name="widget_attention">#FFF2F3F5</color>
+    <color name="widget_error">#FFFF4D6D</color>
+    <color name="widget_charging">#FF2FD27F</color>
+    <color name="widget_track">#FF2A2B30</color>
 </resources>

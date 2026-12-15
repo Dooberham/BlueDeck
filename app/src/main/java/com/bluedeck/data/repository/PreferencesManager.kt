@@ -85,6 +85,7 @@ class PreferencesManager @Inject constructor(
         val WIDGET_DETAIL_TWO = stringPreferencesKey("widget_detail_two")
         val WIDGET_DETAIL_THREE = stringPreferencesKey("widget_detail_three")
         val WIDGET_UPDATED_AT = longPreferencesKey("widget_updated_at")
+        val WIDGET_CAR_STATE = stringPreferencesKey("widget_car_state")
         val CANADA_DEVICE_ID = stringPreferencesKey("canada_device_id")
         val EU_DEVICE_ID = stringPreferencesKey("eu_device_id")
         val EU_DEVICE_REGION = stringPreferencesKey("eu_device_region")
@@ -352,7 +353,8 @@ class PreferencesManager @Inject constructor(
                 detailOne = prefs[WIDGET_DETAIL_ONE] ?: "Doors —",
                 detailTwo = prefs[WIDGET_DETAIL_TWO] ?: "Climate —",
                 detailThree = prefs[WIDGET_DETAIL_THREE] ?: "Tires —",
-                updatedAtMillis = prefs[WIDGET_UPDATED_AT] ?: 0L
+                updatedAtMillis = prefs[WIDGET_UPDATED_AT] ?: 0L,
+                car = com.bluedeck.data.models.WidgetCarState.fromJson(prefs[WIDGET_CAR_STATE])
             )
         }
 
@@ -761,6 +763,7 @@ class PreferencesManager @Inject constructor(
             prefs[WIDGET_DETAIL_TWO] = snapshot.detailTwo.ifBlank { "Climate —" }
             prefs[WIDGET_DETAIL_THREE] = snapshot.detailThree.ifBlank { "Tires —" }
             prefs[WIDGET_UPDATED_AT] = snapshot.updatedAtMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
+            prefs[WIDGET_CAR_STATE] = snapshot.car.toJson()
         }
     }
 

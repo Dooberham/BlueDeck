@@ -2,10 +2,13 @@
 <resources>
     <color name="bluedeck_icon_background">#F1FEFE</color>
     <color name="bluedeck_splash_background">#F1FEFE</color>
-    <color name="widget_background_light">#FFFFFFFF</color>
-    <color name="widget_background_dark">#FF141425</color>
-    <color name="widget_text_primary_light">#FF1A1C23</color>
-    <color name="widget_text_primary_dark">#FFE2E2EC</color>
-    <color name="widget_text_secondary_light">#FF44474F</color>
-    <color name="widget_text_secondary_dark">#FFC3C6CF</color>
+    <color name="widget_surface">#FFFFFFFF</color>
+    <color name="widget_surface_variant">#FFE9EAED</color>
+    <color name="widget_text">#FF15161A</color>
+    <color name="widget_text_secondary">#FF5E6168</color>
+    <color name="widget_outline">#FF767A82</color>
+    <color name="widget_attention">#FF15161A</color>
+    <color name="widget_error">#FFB3261E</color>
+    <color name="widget_charging">#FF0B7A4B</color>
+    <color name="widget_track">#FFD9DBE0</color>
 </resources>

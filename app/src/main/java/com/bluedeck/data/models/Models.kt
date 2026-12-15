@@ -795,8 +795,48 @@ data class WidgetVehicleSnapshot(
     val detailOne: String = "Doors —",
     val detailTwo: String = "Climate —",
     val detailThree: String = "Tires —",
-    val updatedAtMillis: Long = 0L
+    val updatedAtMillis: Long = 0L,
+    val car: WidgetCarState = WidgetCarState()
 )
+
+/** What the top-down car widget needs beyond the text fields: which panels are open and how to paint the car. */
+data class WidgetCarState(
+    val openMask: Int = 0,
+    val windowOpen: Boolean = false,
+    val tireLow: Boolean = false,
+    val plugged: Boolean = false,
+    val charging: Boolean = false,
+    val climateOn: Boolean = false,
+    val ioniq5: Boolean = false,
+    val paint: Int = 0,
+    val interior: String = ""
+) {
+    fun toJson(): String = org.json.JSONObject().apply {
+        put("o", openMask); put("w", windowOpen); put("t", tireLow); put("p", plugged); put("c", charging)
+        put("a", climateOn); put("i", ioniq5); put("k", paint); put("n", interior)
+    }.toString()
+
+    companion object {
+        const val HOOD = 1
+        const val TRUNK = 2
+        const val DOOR_FL = 4
+        const val DOOR_FR = 8
+        const val DOOR_RL = 16
+        const val DOOR_RR = 32
+
+        fun fromJson(raw: String?): WidgetCarState {
+            if (raw.isNullOrBlank()) return WidgetCarState()
+            return runCatching {
+                val j = org.json.JSONObject(raw)
+                WidgetCarState(
+                    openMask = j.optInt("o"), windowOpen = j.optBoolean("w"), tireLow = j.optBoolean("t"),
+                    plugged = j.optBoolean("p"), charging = j.optBoolean("c"), climateOn = j.optBoolean("a"),
+                    ioniq5 = j.optBoolean("i"), paint = j.optInt("k"), interior = j.optString("n")
+                )
+            }.getOrDefault(WidgetCarState())
+        }
+    }
+}
 
 // ─── Official-app-style feature models ───────────────────────────────────────
 

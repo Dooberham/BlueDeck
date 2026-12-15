@@ -11,6 +11,7 @@ import com.bluedeck.data.repository.PreferencesManager
 import com.bluedeck.data.repository.Result
 import com.bluedeck.data.repository.VehicleRepository
 import com.bluedeck.widget.VehicleWidgetProvider
+import com.bluedeck.widget.buildWidgetSnapshot
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.delay
@@ -1263,66 +1264,8 @@ class VehicleViewModel @Inject constructor(
     }
 
     private suspend fun cacheStatusForWidget(vehicle: Vehicle, status: VehicleStatusData, message: String) {
-        val evStatus = status.evStatus
-        val batteryPercent = evStatus?.batteryStatus?.takeIf { it > 0 }
-        val rangeMiles = status.totalRangeMilesFor(vehicle).takeIf { it > 0.0 }?.roundToInt()
-        val chargingLabel = when {
-            evStatus?.batteryCharge == true -> evStatus.chargingSpeedLabel.takeIf { it != "Unavailable from vehicle status" }
-                ?.let { "Charging · $it" } ?: "Charging"
-            evStatus != null && evStatus.batteryPlugin != 0 -> evStatus.plugStatusLabel
-            status.hasFuelTelemetryFor(vehicle) -> status.normalizedFuelLevelPercent?.let { "Fuel $it%" } ?: "Fuel range"
-            status.airCtrlOn -> "Climate on"
-            else -> "All Systems Normal"
-        }
-        preferencesManager.cacheWidgetSnapshot(
-            WidgetVehicleSnapshot(
-                vehicleName = vehicle.displayName,
-                vehicleVin = vehicle.vin,
-                vehicleId = vehicle.vehicleIdentifier.ifBlank { vehicle.enrollmentId.ifBlank { vehicle.regId } },
-                registrationId = vehicle.regId.ifBlank { vehicle.enrollmentId.ifBlank { vehicle.vehicleIdentifier } },
-                generation = vehicle.generation,
-                brandIndicator = vehicle.brandIndicator,
-                modelCode = vehicle.modelCode,
-                doorsLocked = status.doorsLocked,
-                batteryPercent = batteryPercent,
-                rangeMiles = rangeMiles,
-                chargingLabel = chargingLabel,
-                message = message,
-                detailOne = openingsLabel(status),
-                detailTwo = climateLabel(status),
-                detailThree = tireOrPlugLabel(status),
-                updatedAtMillis = System.currentTimeMillis()
-            )
-        )
+        preferencesManager.cacheWidgetSnapshot(buildWidgetSnapshot(appContext, vehicle, status, message))
         VehicleWidgetProvider.refreshAll(appContext)
-    }
-
-    private fun openingsLabel(status: VehicleStatusData): String {
-        val openItems = buildList {
-            if (status.doorOpenStatus?.anyOpen == true) add("Door")
-            if (status.trunkOpenStatus) add("Trunk")
-            if (status.hoodOpenStatus) add("Hood")
-            if (status.windowOpenStatus?.anyOpen == true) add("Window")
-        }
-        return if (openItems.isEmpty()) "Closed" else "Open: ${openItems.joinToString(", ")}"
-    }
-
-    private fun climateLabel(status: VehicleStatusData): String {
-        return when {
-            status.airCtrlOn -> "Climate on"
-            status.ignitionOn || status.engineStatus -> "Vehicle on"
-            else -> "Climate off"
-        }
-    }
-
-    private fun tireOrPlugLabel(status: VehicleStatusData): String {
-        return when {
-            status.tirePressureLamp?.anyLow == true -> "Tire alert"
-            status.evStatus?.batteryPlugin != null && status.evStatus.batteryPlugin != 0 -> status.evStatus.plugStatusLabel
-            status.evStatus != null -> "Unplugged"
-            status.smartKeyBatteryWarning -> "Key battery low"
-            else -> "No alerts"
-        }
     }
 
     fun clearError() {

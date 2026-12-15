@@ -36,12 +36,12 @@ private const val FW = TOP_W + 2 * PAD
 private const val FH = TOP_H
 
 // Bird's-eye photo coordinates (front at top, driver on the left).
-private val HOOD = TopRegion(0f, 0f, 384f, 185f)
-private val TRUNK = TopRegion(0f, 600f, 384f, 794f, matte = com.bluedeck.R.drawable.ioniq5_top_tailgate)
-private val DOOR_FL = TopRegion(0f, 205f, 192f, 420f)
-private val DOOR_FR = TopRegion(192f, 205f, 384f, 420f)
-private val DOOR_RL = TopRegion(0f, 420f, 192f, 612f)
-private val DOOR_RR = TopRegion(192f, 420f, 384f, 612f)
+internal val HOOD = TopRegion(0f, 0f, 384f, 185f)
+internal val TRUNK = TopRegion(0f, 600f, 384f, 794f, matte = com.bluedeck.R.drawable.ioniq5_top_tailgate)
+internal val DOOR_FL = TopRegion(0f, 205f, 192f, 420f)
+internal val DOOR_FR = TopRegion(192f, 205f, 384f, 420f)
+internal val DOOR_RL = TopRegion(0f, 420f, 192f, 612f)
+internal val DOOR_RR = TopRegion(192f, 420f, 384f, 612f)
 private val WHEEL = Offset(133f, 299f)
 private val PORT = Offset(330f, 604f)
 private const val FRONT_AXLE_Y = 149f
@@ -121,7 +121,7 @@ fun TopDownCar(
         }
     }
     val highlight by produceState<ImageBitmap?>(initialValue = null, openPanels.map { it.second }) {
-        value = ioniq5TopHighlight(context, openPanels.map { it.first }, AttentionDark.toArgbInt(), strength = 0.55f)
+        value = ioniq5TopHighlight(context, openPanels.map { it.first }, 0xFFFFFFFF.toInt(), strength = 0.55f)
     }
 
     val details = buildList {

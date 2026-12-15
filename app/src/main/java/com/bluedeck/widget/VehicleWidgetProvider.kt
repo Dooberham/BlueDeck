@@ -6,7 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
+import android.view.View
 import android.widget.RemoteViews
 import com.bluedeck.MainActivity
 import com.bluedeck.R
@@ -80,7 +80,8 @@ open class VehicleWidgetProvider : AppWidgetProvider() {
             UnlockWidgetProvider::class.java,
             ClimateWidgetProvider::class.java,
             RefreshWidgetProvider::class.java,
-            ControlsWidgetProvider::class.java
+            ControlsWidgetProvider::class.java,
+            CarWidgetProvider::class.java
         )
 
         fun refreshAll(context: Context) {
@@ -101,6 +102,7 @@ open class VehicleWidgetProvider : AppWidgetProvider() {
             ClimateWidgetProvider::class.java -> WidgetKind.CLIMATE
             RefreshWidgetProvider::class.java -> WidgetKind.REFRESH
             ControlsWidgetProvider::class.java -> WidgetKind.CONTROLS
+            CarWidgetProvider::class.java -> WidgetKind.CAR
             else -> WidgetKind.FULL
         }
 
@@ -109,14 +111,20 @@ open class VehicleWidgetProvider : AppWidgetProvider() {
                 val preferencesManager = PreferencesManager(context.applicationContext)
                 val snapshot = preferencesManager.widgetVehicleSnapshot.first()
                 val distanceUnit = preferencesManager.distanceUnit.first()
-                val views = buildViews(context, snapshot, kind, distanceUnit)
+                val carBitmap = if (kind == WidgetKind.CAR) runCatching { renderCarBitmap(context, snapshot.car) }.getOrNull() else null
+                val views = buildViews(context, snapshot, kind, distanceUnit, carBitmap)
                 appWidgetManager.updateAppWidget(appWidgetId, views)
             }
         }
 
-        private fun buildViews(context: Context, snapshot: WidgetVehicleSnapshot, kind: WidgetKind, distanceUnit: String): RemoteViews {
+        internal fun buildViews(
+            context: Context,
+            snapshot: WidgetVehicleSnapshot,
+            kind: WidgetKind,
+            distanceUnit: String,
+            carBitmap: android.graphics.Bitmap? = null
+        ): RemoteViews {
             val views = RemoteViews(context.packageName, kind.layoutRes)
-            applyWidgetTheme(context, views)
             val openPendingIntent = PendingIntent.getActivity(
                 context,
                 0,
@@ -125,16 +133,72 @@ open class VehicleWidgetProvider : AppWidgetProvider() {
             )
 
             return when (kind) {
+                WidgetKind.CAR -> buildCarWidget(context, views, snapshot, openPendingIntent, distanceUnit, carBitmap)
                 WidgetKind.FULL -> buildFullWidget(context, views, snapshot, openPendingIntent, distanceUnit)
                 WidgetKind.BATTERY_COMPACT -> buildBatteryCompactWidget(context, views, snapshot, openPendingIntent, distanceUnit)
                 WidgetKind.BATTERY_WIDE -> buildBatteryWideWidget(context, views, snapshot, openPendingIntent, distanceUnit)
                 WidgetKind.LOCK -> buildActionWidget(context, views, snapshot, "Lock", lockStatus(snapshot), ACTION_LOCK, 21, "Lock vehicle doors")
                 WidgetKind.UNLOCK -> buildActionWidget(context, views, snapshot, "Unlock", lockStatus(snapshot), ACTION_UNLOCK, 22, "Unlock vehicle doors")
-                WidgetKind.CLIMATE -> buildActionWidget(context, views, snapshot, "Climate", snapshot.chargingLabel.ifBlank { snapshot.message }, ACTION_CLIMATE, 23, "Start cabin climate")
+                WidgetKind.CLIMATE -> buildActionWidget(context, views, snapshot, "Climate", climateStateText(snapshot), ACTION_CLIMATE, 23, "Start cabin climate")
                 WidgetKind.REFRESH -> buildActionWidget(context, views, snapshot, "Refresh", updatedStatus(snapshot), ACTION_REFRESH, 24, "Refresh vehicle status")
                 WidgetKind.CONTROLS -> buildControlsWidget(context, views, snapshot, openPendingIntent)
             }
         }
+
+        // ── Top-down car: the car, the lock, the battery, one action ──
+
+        private fun buildCarWidget(
+            context: Context,
+            views: RemoteViews,
+            snapshot: WidgetVehicleSnapshot,
+            openPendingIntent: PendingIntent,
+            distanceUnit: String,
+            carBitmap: android.graphics.Bitmap?
+        ): RemoteViews {
+            views.setOnClickPendingIntent(R.id.widget_root, openPendingIntent)
+            if (carBitmap != null) {
+                views.setImageViewBitmap(R.id.widget_car_image, carBitmap)
+                views.setViewVisibility(R.id.widget_car_image, View.VISIBLE)
+                views.setContentDescription(R.id.widget_car_image, carDescription(snapshot))
+            } else {
+                // No top-down art for this car: the widget becomes a plain status card.
+                views.setViewVisibility(R.id.widget_car_image, View.GONE)
+            }
+            val open = openPanelNames(snapshot.car)
+            val busy = snapshot.message.takeIf { isWidgetActionMessage(it) }
+            val line = when {
+                busy != null -> busy
+                open.isNotEmpty() -> open.joinToString(", ") + " open"
+                else -> listOfNotNull(snapshot.vehicleName.ifBlank { null }, freshness(snapshot)).joinToString(" · ")
+            }
+            views.setTextViewText(R.id.widget_status_line, line)
+            views.setTextColor(R.id.widget_status_line, context.getColor(if (open.isNotEmpty() && busy == null) R.color.widget_attention else R.color.widget_text_secondary))
+
+            val locked = snapshot.doorsLocked
+            views.setTextViewText(R.id.widget_lock_status, lockStatus(snapshot))
+            views.setImageViewResource(R.id.widget_lock_icon, if (locked == false) R.drawable.ic_widget_lock_open else R.drawable.ic_widget_lock)
+            val lockColor = context.getColor(if (locked == false) R.color.widget_attention else R.color.widget_text)
+            views.setTextColor(R.id.widget_lock_status, lockColor)
+            views.setInt(R.id.widget_lock_icon, "setColorFilter", lockColor)
+            val actionLabel = if (locked == true) "Unlock" else "Lock"
+            views.setTextViewText(R.id.widget_primary_action, actionLabel)
+            views.setOnClickPendingIntent(
+                R.id.widget_primary_action,
+                widgetPendingIntent(context, if (locked == true) ACTION_UNLOCK else ACTION_LOCK, 50)
+            )
+            views.setContentDescription(R.id.widget_primary_action, if (locked == true) "Unlock vehicle doors" else "Lock vehicle doors")
+            views.setOnClickPendingIntent(R.id.widget_refresh_button, widgetPendingIntent(context, ACTION_REFRESH, 51))
+            setBatteryViews(context, views, snapshot, distanceUnit)
+            return views
+        }
+
+        private fun carDescription(snapshot: WidgetVehicleSnapshot): String {
+            val open = openPanelNames(snapshot.car)
+            return "Top view of the car. " + lockStatus(snapshot) + ". " +
+                if (open.isEmpty()) "Doors, hood and trunk closed." else open.joinToString(", ") + " open."
+        }
+
+        // ── The classic widgets, restyled ──
 
         private fun buildFullWidget(
             context: Context,
@@ -145,12 +209,9 @@ open class VehicleWidgetProvider : AppWidgetProvider() {
         ): RemoteViews {
             views.setOnClickPendingIntent(R.id.widget_root, openPendingIntent)
             views.setTextViewText(R.id.widget_vehicle_name, snapshot.vehicleName.ifBlank { "BlueDeck" })
-            views.setTextViewText(R.id.widget_lock_status, verboseLockStatus(snapshot))
-            setBatteryViews(views, snapshot, includeBatteryPrefix = false, distanceUnit = distanceUnit)
-            views.setTextViewText(R.id.widget_battery_meta, compactUpdatedStatus(snapshot))
-            views.setTextViewText(R.id.widget_battery_substatus, verboseBatterySubstatus(snapshot))
-            views.setTextViewText(R.id.widget_charging, verboseChargeStatus(snapshot))
-            setFullDetailViews(views, snapshot)
+            setLockText(context, views, snapshot)
+            setBatteryViews(context, views, snapshot, distanceUnit)
+            views.setTextViewText(R.id.widget_status_line, summaryLine(snapshot))
             views.setOnClickPendingIntent(R.id.widget_refresh_button, widgetPendingIntent(context, ACTION_REFRESH, 10))
             views.setOnClickPendingIntent(R.id.widget_lock_button, widgetPendingIntent(context, ACTION_LOCK, 11))
             views.setOnClickPendingIntent(R.id.widget_unlock_button, widgetPendingIntent(context, ACTION_UNLOCK, 12))
@@ -171,8 +232,7 @@ open class VehicleWidgetProvider : AppWidgetProvider() {
         ): RemoteViews {
             views.setOnClickPendingIntent(R.id.widget_root, openPendingIntent)
             views.setTextViewText(R.id.widget_vehicle_name, snapshot.vehicleName.ifBlank { "BlueDeck" })
-            setBatteryViews(views, snapshot, includeBatteryPrefix = false, distanceUnit = distanceUnit)
-            views.setTextViewText(R.id.widget_updated, updatedStatus(snapshot))
+            setBatteryViews(context, views, snapshot, distanceUnit)
             views.setOnClickPendingIntent(R.id.widget_refresh_button, widgetPendingIntent(context, ACTION_REFRESH, 30))
             views.setContentDescription(R.id.widget_refresh_button, "Refresh vehicle status")
             return views
@@ -187,10 +247,9 @@ open class VehicleWidgetProvider : AppWidgetProvider() {
         ): RemoteViews {
             views.setOnClickPendingIntent(R.id.widget_root, openPendingIntent)
             views.setTextViewText(R.id.widget_vehicle_name, snapshot.vehicleName.ifBlank { "BlueDeck" })
-            setBatteryViews(views, snapshot, includeBatteryPrefix = false, distanceUnit = distanceUnit)
-            views.setTextViewText(R.id.widget_lock_status, lockStatus(snapshot))
-            views.setTextViewText(R.id.widget_charging, compactChargeStatus(snapshot))
-            setCompactDetailViews(views, snapshot)
+            setLockText(context, views, snapshot)
+            setBatteryViews(context, views, snapshot, distanceUnit)
+            views.setTextViewText(R.id.widget_status_line, summaryLine(snapshot))
             views.setOnClickPendingIntent(R.id.widget_refresh_button, widgetPendingIntent(context, ACTION_REFRESH, 31))
             views.setContentDescription(R.id.widget_refresh_button, "Refresh vehicle status")
             return views
@@ -207,9 +266,10 @@ open class VehicleWidgetProvider : AppWidgetProvider() {
             description: String
         ): RemoteViews {
             views.setOnClickPendingIntent(R.id.widget_root, widgetPendingIntent(context, action, requestCode))
-            views.setTextViewText(R.id.widget_action_title, title)
-            views.setTextViewText(R.id.widget_action_status, status)
             views.setTextViewText(R.id.widget_action_button, title)
+            views.setTextViewText(R.id.widget_action_title, status)
+            val attention = snapshot.doorsLocked == false && (action == ACTION_LOCK || action == ACTION_UNLOCK)
+            views.setTextColor(R.id.widget_action_title, context.getColor(if (attention) R.color.widget_attention else R.color.widget_text_secondary))
             views.setOnClickPendingIntent(R.id.widget_action_button, widgetPendingIntent(context, action, requestCode + 100))
             views.setContentDescription(R.id.widget_action_button, description)
             return views
@@ -222,9 +282,7 @@ open class VehicleWidgetProvider : AppWidgetProvider() {
             openPendingIntent: PendingIntent
         ): RemoteViews {
             views.setOnClickPendingIntent(R.id.widget_root, openPendingIntent)
-            views.setTextViewText(R.id.widget_vehicle_name, snapshot.vehicleName.ifBlank { "BlueDeck" })
-            views.setTextViewText(R.id.widget_lock_status, lockStatus(snapshot))
-            views.setTextViewText(R.id.widget_updated, updatedStatus(snapshot))
+            setLockText(context, views, snapshot)
             views.setOnClickPendingIntent(R.id.widget_lock_button, widgetPendingIntent(context, ACTION_LOCK, 40))
             views.setOnClickPendingIntent(R.id.widget_unlock_button, widgetPendingIntent(context, ACTION_UNLOCK, 41))
             views.setContentDescription(R.id.widget_lock_button, "Lock vehicle doors")
@@ -232,13 +290,9 @@ open class VehicleWidgetProvider : AppWidgetProvider() {
             return views
         }
 
+        // ── Shared text and state ──
 
-
-        private fun normalStatusText(value: String): String {
-            val trimmed = value.trim()
-            return if (trimmed.equals("Ready", ignoreCase = true)) "All Systems Normal" else trimmed
-        }
-
+        /** True while a command or refresh is in flight or just failed; shown instead of the usual line. */
         private fun isWidgetActionMessage(value: String): Boolean {
             val text = value.trim()
             return text.endsWith("…") ||
@@ -247,39 +301,59 @@ open class VehicleWidgetProvider : AppWidgetProvider() {
                 text.contains("Open BlueDeck", ignoreCase = true)
         }
 
-        private fun statusText(vararg values: String): String {
-            val normalized = values.map(::normalStatusText)
-            normalized.firstOrNull { it.isNotBlank() && isWidgetActionMessage(it) }?.let { return it }
-            return normalized.firstOrNull { it.isNotBlank() } ?: "All Systems Normal"
-        }
+        private fun freshness(snapshot: WidgetVehicleSnapshot): String? =
+            snapshot.updatedAtMillis.takeIf { it > 0L }?.let { formatWidgetTime(it) }
 
-        private fun compactUpdatedStatus(snapshot: WidgetVehicleSnapshot): String {
-            return if (snapshot.updatedAtMillis > 0L) {
-                "Updated ${formatWidgetTime(snapshot.updatedAtMillis)}"
-            } else {
-                "Updated —"
+        /** "Closed · Climate off · 3:42 PM", or what is open or happening. */
+        private fun summaryLine(snapshot: WidgetVehicleSnapshot): String {
+            snapshot.message.takeIf { isWidgetActionMessage(it) }?.let { return it }
+            val open = openPanelNames(snapshot.car)
+            val opening = if (open.isNotEmpty()) open.joinToString(", ") + " open" else when {
+                snapshot.detailOne.startsWith("Open:") -> snapshot.detailOne.removePrefix("Open: ") + " open"
+                else -> "Closed"
             }
+            return listOfNotNull(
+                opening,
+                snapshot.chargingLabel.takeIf { it.contains("charg", true) || it.contains("plug", true) },
+                snapshot.detailTwo.takeIf { it.isNotBlank() && it != "Climate off" },
+                freshness(snapshot)
+            ).joinToString(" · ")
         }
 
-        private fun compactBatterySubstatus(snapshot: WidgetVehicleSnapshot): String {
-            val chargeState = statusText(snapshot.chargingLabel, snapshot.message)
-            val detail = snapshot.detailThree.ifBlank { snapshot.detailOne }.ifBlank { lockStatus(snapshot) }
-            return listOf(chargeState, detail)
-                .filter { it.isNotBlank() && it != "—" }
-                .joinToString(" · ")
-                .ifBlank { "Status —" }
+        private fun climateStateText(snapshot: WidgetVehicleSnapshot): String =
+            snapshot.detailTwo.ifBlank { "" }.let { if (it == "Climate off") "Off" else it.removePrefix("Climate ").replaceFirstChar { c -> c.uppercase() } }
+
+        private fun setLockText(context: Context, views: RemoteViews, snapshot: WidgetVehicleSnapshot) {
+            views.setTextViewText(R.id.widget_lock_status, lockStatus(snapshot))
+            views.setTextColor(
+                R.id.widget_lock_status,
+                context.getColor(if (snapshot.doorsLocked == false) R.color.widget_attention else R.color.widget_text_secondary)
+            )
         }
 
-        private fun setBatteryViews(views: RemoteViews, snapshot: WidgetVehicleSnapshot, includeBatteryPrefix: Boolean, distanceUnit: String) {
-            val batteryPercent = snapshot.batteryPercent?.coerceIn(0, 100)
-            val batteryText = batteryPercent?.let { if (includeBatteryPrefix) "Battery $it%" else "$it%" }
-                ?: if (includeBatteryPrefix) "Battery —" else "—"
-            views.setTextViewText(R.id.widget_battery, batteryText)
-            views.setTextViewText(R.id.widget_range, snapshot.rangeMiles?.let { "Range ${formatWidgetDistance(it, distanceUnit)}" } ?: "Range —")
-            views.setProgressBar(R.id.widget_battery_progress, 100, batteryPercent ?: 0, batteryPercent == null)
+        /** Battery text, range and bar. Neutral by default; green only while charging, red at 10% or less. */
+        private fun setBatteryViews(context: Context, views: RemoteViews, snapshot: WidgetVehicleSnapshot, distanceUnit: String) {
+            val percent = snapshot.batteryPercent?.coerceIn(0, 100)
+            views.setTextViewText(R.id.widget_battery, percent?.let { "$it%" } ?: "—")
+            views.setTextViewText(R.id.widget_range, snapshot.rangeMiles?.let { formatWidgetDistance(it, distanceUnit) } ?: "")
+            views.setProgressBar(R.id.widget_battery_progress, 100, percent ?: 0, percent == null)
+            val charging = snapshot.car.charging || snapshot.chargingLabel.startsWith("Charging")
+            val tint = when {
+                percent != null && percent <= 10 -> R.color.widget_error
+                charging -> R.color.widget_charging
+                else -> R.color.widget_text
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                views.setColorStateList(
+                    R.id.widget_battery_progress, "setProgressTintList",
+                    android.content.res.ColorStateList.valueOf(context.getColor(tint))
+                )
+            }
+            if (percent != null && percent <= 10) views.setTextColor(R.id.widget_battery, context.getColor(R.color.widget_error))
+            else views.setTextColor(R.id.widget_battery, context.getColor(R.color.widget_text))
             views.setContentDescription(
                 R.id.widget_battery_progress,
-                batteryPercent?.let { "Vehicle battery $it percent" } ?: "Vehicle battery level unavailable"
+                percent?.let { "Vehicle battery $it percent" } ?: "Vehicle battery level unavailable"
             )
         }
 
@@ -291,139 +365,6 @@ open class VehicleWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun setDetailViews(views: RemoteViews, snapshot: WidgetVehicleSnapshot) {
-            views.setTextViewText(R.id.widget_detail_one, snapshot.detailOne.ifBlank { "Doors —" })
-            views.setTextViewText(R.id.widget_detail_two, snapshot.detailTwo.ifBlank { "Climate —" })
-            views.setTextViewText(R.id.widget_detail_three, snapshot.detailThree.ifBlank { "Tires —" })
-        }
-
-        private fun setFullDetailViews(views: RemoteViews, snapshot: WidgetVehicleSnapshot) {
-            views.setTextViewText(R.id.widget_detail_one, verboseOpeningStatus(snapshot))
-            views.setTextViewText(R.id.widget_detail_two, verboseClimateStatus(snapshot))
-            views.setTextViewText(R.id.widget_detail_three, verboseAlertStatus(snapshot))
-            views.setTextViewText(R.id.widget_detail_four, verboseUpdatedStatus(snapshot))
-            views.setTextViewText(R.id.widget_updated, verboseLockStatus(snapshot))
-        }
-
-        private fun setCompactDetailViews(views: RemoteViews, snapshot: WidgetVehicleSnapshot) {
-            views.setTextViewText(R.id.widget_detail_one, compactOpeningStatus(snapshot))
-            views.setTextViewText(R.id.widget_detail_two, compactClimateStatus(snapshot))
-            views.setTextViewText(R.id.widget_detail_three, compactAlertStatus(snapshot))
-            views.setTextViewText(R.id.widget_detail_four, compactUpdatedStatus(snapshot))
-            views.setTextViewText(R.id.widget_updated, lockStatus(snapshot))
-        }
-
-
-        private fun verboseBatterySubstatus(snapshot: WidgetVehicleSnapshot): String {
-            val chargeState = verboseChargeStatus(snapshot)
-            val lock = verboseLockStatus(snapshot)
-            return listOf(chargeState, lock)
-                .filter { it.isNotBlank() && it != "—" }
-                .joinToString(" · ")
-                .ifBlank { "Vehicle Status Unavailable" }
-        }
-
-        private fun verboseChargeStatus(snapshot: WidgetVehicleSnapshot): String {
-            val value = statusText(snapshot.chargingLabel, snapshot.message)
-            return when {
-                value.equals("All Systems Normal", ignoreCase = true) -> "All Systems Normal"
-                value.equals("Climate on", ignoreCase = true) -> "Climate Running"
-                value.contains("charging", ignoreCase = true) -> value.replace(" · ", ": ")
-                value.contains("plugged", ignoreCase = true) -> value.replace("AC", "AC Charge").replace("DC fast", "DC Fast Charge")
-                value.length > 30 -> value.take(29).trimEnd() + "…"
-                else -> value
-            }
-        }
-
-        private fun verboseOpeningStatus(snapshot: WidgetVehicleSnapshot): String {
-            val value = snapshot.detailOne.ifBlank { "Closed" }
-            return when {
-                value == "Closed" -> "Doors/Hood/Trunk Closed"
-                value.startsWith("Open:") -> "Open Items: ${value.removePrefix("Open: ")}"
-                value.length > 32 -> value.take(31).trimEnd() + "…"
-                else -> value
-            }
-        }
-
-        private fun verboseClimateStatus(snapshot: WidgetVehicleSnapshot): String {
-            return when (val value = snapshot.detailTwo.ifBlank { "Climate off" }) {
-                "Climate on" -> "Climate Control On"
-                "Climate off" -> "Climate Control Off"
-                "Vehicle on" -> "Vehicle Powered On"
-                else -> value.take(32)
-            }
-        }
-
-        private fun verboseAlertStatus(snapshot: WidgetVehicleSnapshot): String {
-            val value = snapshot.detailThree.ifBlank { "No alerts" }
-            return when {
-                value == "No alerts" -> "No Vehicle Alerts"
-                value == "Unplugged" -> "Charge Cable Unplugged"
-                value.equals("AC plugged in", ignoreCase = true) -> "AC Charge Plug Connected"
-                value.equals("DC fast plugged in", ignoreCase = true) -> "DC Fast Charge Plug Connected"
-                value.contains("tire", ignoreCase = true) -> "Tire Pressure Alert"
-                value.contains("key battery", ignoreCase = true) -> "Key Battery Low"
-                value.contains("plugged", ignoreCase = true) -> value
-                value.length > 32 -> value.take(31).trimEnd() + "…"
-                else -> value
-            }
-        }
-
-        private fun verboseUpdatedStatus(snapshot: WidgetVehicleSnapshot): String {
-            return if (snapshot.updatedAtMillis > 0L) {
-                "Last Updated ${formatWidgetTime(snapshot.updatedAtMillis)}"
-            } else {
-                "Last Updated —"
-            }
-        }
-
-        private fun verboseLockStatus(snapshot: WidgetVehicleSnapshot): String = when (snapshot.doorsLocked) {
-            true -> "Doors Locked"
-            false -> "Doors Unlocked"
-            null -> "Lock Status —"
-        }
-
-        private fun compactChargeStatus(snapshot: WidgetVehicleSnapshot): String {
-            val value = statusText(snapshot.chargingLabel, snapshot.message)
-            return when {
-                value.equals("All Systems Normal", ignoreCase = true) -> "All Systems Normal"
-                value.contains("charging", ignoreCase = true) -> value.replace("Charging · ", "Chg ").replace("Charging", "Charging")
-                value.contains("climate", ignoreCase = true) -> "Climate"
-                value.length > 28 -> value.take(27).trimEnd() + "…"
-                else -> value
-            }
-        }
-
-        private fun compactOpeningStatus(snapshot: WidgetVehicleSnapshot): String {
-            val value = snapshot.detailOne.ifBlank { "Closed" }
-            return when {
-                value == "Closed" -> "Closed"
-                value.startsWith("Open:") -> value.replace("Open: ", "Open ").replace(", ", "/").take(18)
-                value.length > 18 -> value.take(17).trimEnd() + "…"
-                else -> value
-            }
-        }
-
-        private fun compactClimateStatus(snapshot: WidgetVehicleSnapshot): String {
-            return when (snapshot.detailTwo.ifBlank { "Climate off" }) {
-                "Climate on" -> "Climate On"
-                "Climate off" -> "Climate Off"
-                "Vehicle on" -> "Vehicle On"
-                else -> snapshot.detailTwo.take(18)
-            }
-        }
-
-        private fun compactAlertStatus(snapshot: WidgetVehicleSnapshot): String {
-            val value = snapshot.detailThree.ifBlank { "No alerts" }
-            return when {
-                value == "No alerts" -> "No Alerts"
-                value == "Unplugged" -> "Unplugged"
-                value.contains("plugged", ignoreCase = true) -> value.replace(" fast", "")
-                value.length > 18 -> value.take(17).trimEnd() + "…"
-                else -> value
-            }
-        }
-
         private fun lockStatus(snapshot: WidgetVehicleSnapshot): String = when (snapshot.doorsLocked) {
             true -> "Locked"
             false -> "Unlocked"
@@ -431,11 +372,7 @@ open class VehicleWidgetProvider : AppWidgetProvider() {
         }
 
         private fun updatedStatus(snapshot: WidgetVehicleSnapshot): String {
-            return if (snapshot.updatedAtMillis > 0L) {
-                "${snapshot.message} · ${formatWidgetTime(snapshot.updatedAtMillis)}"
-            } else {
-                snapshot.message
-            }
+            return if (snapshot.updatedAtMillis > 0L) formatWidgetTime(snapshot.updatedAtMillis) else snapshot.message
         }
 
         private fun widgetPendingIntent(context: Context, action: String, requestCode: Int): PendingIntent {
@@ -590,7 +527,7 @@ open class VehicleWidgetProvider : AppWidgetProvider() {
                 brandIndicator = vehicle.brandIndicator
             )) {
                 is Result.Success -> {
-                    preferencesManager.cacheWidgetSnapshot(statusToSnapshot(vehicle, result.data, message))
+                    preferencesManager.cacheWidgetSnapshot(buildWidgetSnapshot(context, vehicle, result.data, message))
                     refreshAll(context)
                     result
                 }
@@ -600,66 +537,6 @@ open class VehicleWidgetProvider : AppWidgetProvider() {
                     result
                 }
                 else -> result
-            }
-        }
-
-        private fun statusToSnapshot(vehicle: Vehicle, status: VehicleStatusData, message: String): WidgetVehicleSnapshot {
-            val evStatus = status.evStatus
-            val batteryPercent = evStatus?.batteryStatus?.takeIf { it > 0 }
-            val rangeMiles = status.totalRangeMilesFor(vehicle).takeIf { it > 0.0 }?.roundToInt()
-            val chargingLabel = when {
-                evStatus?.batteryCharge == true -> evStatus.chargingSpeedLabel.takeIf { it != "Unavailable from vehicle status" }
-                    ?.let { "Charging · $it" } ?: "Charging"
-                evStatus != null && evStatus.batteryPlugin != 0 -> evStatus.plugStatusLabel
-                status.hasFuelTelemetryFor(vehicle) -> status.normalizedFuelLevelPercent?.let { "Fuel $it%" } ?: "Fuel range"
-                status.airCtrlOn -> "Climate on"
-                else -> "All Systems Normal"
-            }
-            return WidgetVehicleSnapshot(
-                vehicleName = vehicle.displayName,
-                vehicleVin = vehicle.vin,
-                vehicleId = vehicle.vehicleIdentifier.ifBlank { vehicle.enrollmentId.ifBlank { vehicle.regId } },
-                registrationId = vehicle.regId.ifBlank { vehicle.enrollmentId.ifBlank { vehicle.vehicleIdentifier } },
-                generation = vehicle.generation,
-                brandIndicator = vehicle.brandIndicator,
-                modelCode = vehicle.modelCode,
-                doorsLocked = status.doorsLocked,
-                batteryPercent = batteryPercent,
-                rangeMiles = rangeMiles,
-                chargingLabel = chargingLabel,
-                message = message,
-                detailOne = openingsLabel(status),
-                detailTwo = climateLabel(status),
-                detailThree = tireOrPlugLabel(status),
-                updatedAtMillis = System.currentTimeMillis()
-            )
-        }
-
-        private fun openingsLabel(status: VehicleStatusData): String {
-            val openItems = buildList {
-                if (status.doorOpenStatus?.anyOpen == true) add("Door")
-                if (status.trunkOpenStatus) add("Trunk")
-                if (status.hoodOpenStatus) add("Hood")
-                if (status.windowOpenStatus?.anyOpen == true) add("Window")
-            }
-            return if (openItems.isEmpty()) "Closed" else "Open: ${openItems.joinToString(", ")}"
-        }
-
-        private fun climateLabel(status: VehicleStatusData): String {
-            return when {
-                status.airCtrlOn -> "Climate on"
-                status.ignitionOn || status.engineStatus -> "Vehicle on"
-                else -> "Climate off"
-            }
-        }
-
-        private fun tireOrPlugLabel(status: VehicleStatusData): String {
-            return when {
-                status.tirePressureLamp?.anyLow == true -> "Tire alert"
-                status.evStatus?.batteryPlugin != null && status.evStatus.batteryPlugin != 0 -> status.evStatus.plugStatusLabel
-                status.evStatus != null -> "Unplugged"
-                status.smartKeyBatteryWarning -> "Key battery low"
-                else -> "No alerts"
             }
         }
 
@@ -684,31 +561,11 @@ open class VehicleWidgetProvider : AppWidgetProvider() {
         private fun formatWidgetTime(timestampMillis: Long): String {
             return SimpleDateFormat("h:mm a", Locale.US).format(Date(timestampMillis))
         }
-
-        private fun applyWidgetTheme(context: Context, views: RemoteViews) {
-            val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-            val background = context.getColor(
-                if (night) R.color.widget_background_dark else R.color.widget_background_light
-            )
-            val primaryText = context.getColor(
-                if (night) R.color.widget_text_primary_dark else R.color.widget_text_primary_light
-            )
-            views.setInt(R.id.widget_root, "setBackgroundColor", background)
-            listOf(
-                R.id.widget_vehicle_name,
-                R.id.widget_battery,
-                R.id.widget_range,
-                R.id.widget_action_title,
-                R.id.widget_action_status
-            ).forEach { id ->
-                runCatching { views.setTextColor(id, primaryText) }
-            }
-        }
     }
 }
 
 enum class WidgetKind(val layoutRes: Int) {
+    CAR(R.layout.widget_car),
     FULL(R.layout.widget_vehicle),
     BATTERY_COMPACT(R.layout.widget_battery_compact),
     BATTERY_WIDE(R.layout.widget_battery_wide),
@@ -717,6 +574,10 @@ enum class WidgetKind(val layoutRes: Int) {
     CLIMATE(R.layout.widget_action_small),
     REFRESH(R.layout.widget_action_small),
     CONTROLS(R.layout.widget_controls_small)
+}
+
+class CarWidgetProvider : VehicleWidgetProvider() {
+    override val widgetKind: WidgetKind = WidgetKind.CAR
 }
 
 class BatteryWidgetProvider : VehicleWidgetProvider() {

@@ -17,7 +17,7 @@ See `.cursor/rules/release-workflow.mdc` for agent workflow details.
 
 ### Added
 
-- Ground-up UI redesign: flat, neutral screens on a documented color system (`DESIGN.md`) and shared controls. Magenta means something needs attention, red a fault, green live charging only.
+- Ground-up UI redesign: flat, neutral screens on a documented color system (`DESIGN.md`) and shared controls. Open or unlocked states are shown with emphasis and wording rather than a color, red means a fault, green live charging only.
 - Home v2 with a hero vehicle image, grouped navigation rows and a width cap for tablets. The hero can still be replaced with your own photo from the menu.
 - Climate v2 screen, and a top-down car view on Status, Controls and Climate (Ioniq 5 only; other models keep their existing artwork).
 - Ioniq 5 per-colour photos and a recolourable render, with a paint chooser. See `SUPPORTED_VEHICLES.md`.
@@ -25,11 +25,13 @@ See `.cursor/rules/release-workflow.mdc` for agent workflow details.
 - Settings hub with Account, Appearance, Preferences, Automation, Diagnostics and About pages, and a shortcut to the Android notification settings for the walk-away monitor.
 - Sign-in options sheet (30-day session, biometric save) so the sign-in screen fits without scrolling.
 - Embedded OpenStreetMap map on the Location screen (map tiles are fetched from `tile.openstreetmap.org`).
+- New BlueDeck Car widget (4x2): the top-down car with open panels tinted, lock state, battery and range, and one Lock/Unlock button. On cars without top-down art it becomes a plain status card.
 - Pull down to refresh on Home, Status and Controls (cached read, no car wake-up).
 - Recent commands screen under More on Home, shown or hidden by the existing Settings → Preferences toggle.
 
 ### Changed
 
+- All home screen widgets restyled to match the app: neutral surfaces that follow light and dark, outlined buttons, color only for charging (green) and 10% battery or less (red). The four detail chips on the full widget became one status line.
 - Every screen restyled: flat rows, sentence-case labels, neutral primary buttons, consistent top bars.
 - The vehicle list is fetched once and cached until logout.
 - Lock and unlock are only reported as done once the car's own status agrees. The app checks for about a minute with backing-off cached reads (one live pull at about 60 s), then every 10 s up to 10 minutes, and sends a notification with the outcome if you've left the app.

@@ -24,6 +24,8 @@
     <!-- Widget strings -->
     <string name="widget_title">BlueDeck</string>
     <string name="widget_description">Vehicle status &amp; quick controls</string>
+    <string name="widget_car_label">BlueDeck Car</string>
+    <string name="widget_car_description">Top-down car with lock state, battery and one-tap lock or unlock</string>
     <string name="widget_full_label">BlueDeck Full</string>
     <string name="widget_battery_label">BlueDeck Battery</string>
     <string name="widget_battery_wide_label">BlueDeck Battery Wide</string>

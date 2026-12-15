@@ -45,14 +45,14 @@ meaning. This removes the clash between a blue toggle and the blue vent glow tha
 | charging | `#2FD27F` | `#0B7A4B` | cable, slider fill, charging state |
 | heat | `#FF8A3D` | `#A84E00` | seat and wheel heat |
 | vent | `#5BB8FF` | `#0A6EA8` | seat vent |
-| attention | `#E040FB` | `#9B1CA8` | open doors, hood, trunk, unlocked badge |
+| attention | `#F2F3F5` | `#15161A` | open doors, hood, trunk, unlocked: full-strength text and icon, no hue |
 | error | `#FF4D6D` | `#B3261E` | failures, low tire pressure |
 
 All meaning colors are 4.9:1 or better against their surface in both themes (checked).
 
 **Separation rule.** Two meaning colors that can share a screen must be 55 degrees apart in hue,
 or differ by a second cue (icon or text). Resulting pairs: heat 24, charging 149, vent 206,
-attention 291 are all 57+ apart. Error (349) is 35 from heat, so error always carries an icon
+attention has no hue, so it can never clash. Error (349) is 35 from heat, so error always carries an icon
 and the word ("Low", "Failed"); it is never shown as a bare colored glow.
 
 **Only exceptions are colored.** A closed, locked, idle car is monochrome.
@@ -130,7 +130,7 @@ raw hex in screens. Heat/vent/attention/charging are defined once, in `BlueDeckD
 ## Patterns as built (v3)
 
 **Color is a signal, not decoration.** Neutral text and icons are the default. Color appears only for:
-- `AttentionColor` (magenta): something needs a look (open or unlocked door, low washer fluid, missing phone requirement, low-battery warning).
+- `AttentionColor` (no hue: full-strength text and icon, with the wording carrying the meaning): something needs a look (open or unlocked door, low washer fluid, missing phone requirement). Open panels on the top-down car get a white tint.
 - `ErrorRed`: a fault (low tire pressure, battery 10% or less, low fuel, connection or diagnostics error).
 - `ChargingGreen`: the car is charging right now.
 - `HeatColor` / `VentColor`: seat and wheel heat or ventilation that is running.

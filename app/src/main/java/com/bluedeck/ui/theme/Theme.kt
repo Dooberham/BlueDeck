@@ -35,13 +35,14 @@ enum class ThemeMode(val storageKey: String, val label: String) {
 val HeatDark = Color(0xFFFF8A3D)
 val VentDark = Color(0xFF5BB8FF)
 val ChargingDark = Color(0xFF2FD27F)
-val AttentionDark = Color(0xFFE040FB)
+// "Needs a look" is carried by emphasis (full-strength text, icon, wording), not by hue.
+val AttentionDark = Color(0xFFF2F3F5)
 val ErrorDark = Color(0xFFFF4D6D)
 
 private val HeatLight = Color(0xFFA84E00)
 private val VentLight = Color(0xFF0A6EA8)
 private val ChargingLight = Color(0xFF0B7A4B)
-private val AttentionLight = Color(0xFF9B1CA8)
+private val AttentionLight = Color(0xFF15161A)
 private val ErrorLight = Color(0xFFB3261E)
 
 /** Theme-aware meaning colors. [success] and [warning] are aliases kept for older screens. */
